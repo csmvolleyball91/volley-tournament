@@ -2684,15 +2684,22 @@ function chronoStateForMatch(m) {
   return { text: formatClockSeconds(remaining / 1000), ended: remaining <= 0, remainingMs: remaining };
 }
 
+function chronoWarning_v2045(remainingMs) {
+  if (remainingMs <= 0) return {kind:'ended',text:'Temps écoulé'};
+  if (remainingMs <= 30000) return {kind:'soon',text:'Fin · '+formatClockSeconds(Math.ceil(remainingMs/1000))};
+  return {kind:'normal',text:formatClockSeconds(remainingMs/1000)};
+}
+
 function chronoHtml(m) {
   if (!m || !isLiveMatchStatus(m) || isDoneMatch(m)) return '';
   const start = matchStartedMs(m);
   const duration = chronoDurationMinutes();
   const state = chronoStateForMatch(m);
-  const cls = state.ended ? ' match-chrono-ended' : '';
+  const warning = start ? chronoWarning_v2045(state.remainingMs) : {kind:'normal',text:state.text};
+  const cls = warning.kind === 'ended' ? ' match-chrono-ended' : warning.kind === 'soon' ? ' match-chrono-soon' : '';
   return `<div class="match-chrono${cls}" data-match-id="${m.id}" data-start-ms="${start}" data-duration-min="${duration}">
     <span class="chrono-label">Chrono</span>
-    <strong class="chrono-value">${state.ended ? 'Temps écoulé' : state.text}</strong>
+    <strong class="chrono-value">${warning.text}</strong>
   </div>`;
 }
 
@@ -2703,13 +2710,10 @@ function updateChronoDisplays() {
     const value = el.querySelector('.chrono-value');
     if (!start || !value) return;
     const remaining = start + duration * 60000 - Date.now();
-    if (remaining <= 0) {
-      el.classList.add('match-chrono-ended');
-      value.textContent = 'Temps écoulé';
-    } else {
-      el.classList.remove('match-chrono-ended');
-      value.textContent = formatClockSeconds(remaining / 1000);
-    }
+    const warning = chronoWarning_v2045(remaining);
+    el.classList.toggle('match-chrono-ended', warning.kind === 'ended');
+    el.classList.toggle('match-chrono-soon', warning.kind === 'soon');
+    if (value.textContent !== warning.text) value.textContent = warning.text;
   });
 }
 
@@ -4723,6 +4727,27 @@ function renderTimedScoreboard_v1919(m) {
   `;
 }
 
+/* v20.45 — Indication de balle de match, sans modifier la validation. */
+function matchPointState_v2045(m) {
+  if (!m || !isLiveMatchStatus(m) || isDoneMatch(m)) return null;
+  if (!isPointsBrassage_v2037(m) && !isBracketMatch(m)) return null;
+  const a = Number(m.score_a || 0), b = Number(m.score_b || 0);
+  if (![a,b].every(n => Number.isSafeInteger(n) && n >= 0)) return null;
+  if (!validateFinalScore(m)) return {kind:'final', text:'Score final à valider'};
+  if (isPointsBrassage_v2037(m) && pointsReached_v2038(a,b)) return {kind:'correction',text:'Corriger le score'};
+  const winsA = !validateFinalScore({...m, score_a:a+1, score_b:b});
+  const winsB = !validateFinalScore({...m, score_a:a, score_b:b+1});
+  if (winsA && winsB) return {kind:'both', text:'Balle de match — les deux équipes'};
+  if (winsA) return {kind:'a', text:'Balle de match — '+m.team_a};
+  if (winsB) return {kind:'b', text:'Balle de match — '+m.team_b};
+  return null;
+}
+function matchPointHtml_v2045(m, fallback = '') {
+  const state = matchPointState_v2045(m);
+  if (!state && !fallback) return '';
+  return `<div class="mini-meta match-point-indicator${state ? ' is-'+state.kind : ''}" role="status">${escapeHtml(state ? state.text : fallback)}</div>`;
+}
+
 function renderBracketPointScoreboard_v1919(m) {
   const locked = !canEditMatch(m);
   return `
@@ -4737,6 +4762,7 @@ function renderBracketPointScoreboard_v1919(m) {
       <div class="center-controls center-controls-k center-controls-nochrono">
         <div class="mini-meta">T${m.court || '-'} · ${m.phase || ''}${m.round ? ' · ' + m.round : ''}</div>
         <div class="mini-meta mini-meta-rule">Match en 25 points</div>
+        ${matchPointHtml_v2045(m)}
         ${locked ? lockedMatchHtml(m) : `<button class="danger finish-btn finish-btn-k" onclick="finishMatch(${m.id})">Terminer le match</button>`}
       </div>
 
@@ -4770,7 +4796,7 @@ function renderBrassagePointScoreboard_v2037(m) {
     }).join('<div class="center-controls center-controls-k center-controls-nochrono">'+
       `<div class="mini-meta">T${m.court || '-'} · ${escapeHtml(m.phase)}</div>
        <div class="mini-meta mini-meta-rule">Match en ${target} points${advantage ? ' · 2 pts d’écart' : ''}</div>
-       <div class="mini-meta" role="status">${status}</div>
+       ${matchPointHtml_v2045(m, status)}
        ${locked ? lockedMatchHtml(m) : `<button class="danger finish-btn finish-btn-k" ${canFinish ? `onclick="finishMatch(${m.id})"` : 'disabled'}>Terminer le match</button>`}
        </div>`)}</div>`;
 }
@@ -7049,3 +7075,5 @@ window.CSM_BUILD = 'v20.43-classements-popup';
   void sync();
 })();
 window.CSM_BUILD = 'v20.44-maintien-ecran-arbitrage';
+
+window.CSM_BUILD = 'v20.45-balle-de-match';
