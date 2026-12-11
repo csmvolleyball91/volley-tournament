@@ -6671,6 +6671,39 @@ function teamHistoryRefereeSection_v2031(name) {
     return `<article class="th-duty-row"><div class="th-opponent"><small>${escapeHtml(teamHistoryMeta_v2031(m,true))}</small><strong>${escapeHtml(m.team_a || 'À définir')} vs ${escapeHtml(m.team_b || 'À définir')}</strong></div><span class="th-result th-${finished ? 'neutral' : live ? 'live' : 'duty'}">${finished ? 'Terminé' : live ? 'En cours' : 'À arbitrer'}</span></article>`;
   }).join('') : '<p class="th-ref-empty">Aucun arbitrage attribué à cette équipe.</p>'}</section>`;
 }
+/* v20.43 — Classements en lecture seule dans la popup équipe. */
+function teamHistoryRanking_v2043(name) {
+  const b1Rows = (matches || []).filter(m => m.phase === 'Brassage 1');
+  const b2Rows = window.uniquePhaseMatches('Brassage 2');
+  const global = globalRanking();
+  const ranks = new Map(global.map(r => [r.name, r.rank]));
+  const overall = global.find(r => r.name === name);
+  const b2Stats = b2Rows.length ? aggregatePhaseStats('Brassage 2') : {};
+  const hasScore = m => completedMatch(m) && m.score_a != null && m.score_b != null && Number.isFinite(Number(m.score_a)) && Number.isFinite(Number(m.score_b));
+  const hasResults = [...b1Rows, ...b2Rows].some(hasScore);
+  const cards = [['Brassage 1', b1Rows], ['Brassage 2', b2Rows]].flatMap(([phase, phaseRows]) => {
+    const pools = [...new Set(phaseRows.filter(m => m.team_a === name || m.team_b === name).map(m => m.pool))].sort();
+    return pools.map(pool => {
+      const isB2 = phase === 'Brassage 2';
+      const poolRows = isB2 ? standingsB2PoolRows_v2034(pool, b2Rows, b2Stats, ranks) : poolStats(phase, pool);
+      const idx = poolRows.findIndex(([n]) => n === name);
+      if (idx < 0) return '';
+      const stats = poolRows[idx][1];
+      const fixtures = phaseRows.filter(m => m.pool === pool);
+      const started = fixtures.some(hasScore);
+      const final = fixtures.length > 0 && fixtures.every(hasScore);
+      const seeded = isB2 && hasResults;
+      const showRank = started || seeded;
+      const state = final ? 'Poule terminée' : started ? 'Provisoire' : seeded ? 'Ordre initial · départage B1' : 'En attente de résultats';
+      return `<article class="th-ranking-card"><div class="th-ranking-label">${escapeHtml(phase)} · Poule ${escapeHtml(pool ?? '—')}</div><strong class="th-ranking-position">${showRank ? `${idx+1}<small> / ${poolRows.length}</small>` : '—'}</strong><span class="th-ranking-state">${state}</span><div class="th-ranking-metrics"><span>${Math.round(stats.winPct*100)} % V</span><span>Ratio ${fmtRatio(stats.ratio)}</span><span>${stats.mj} MJ</span></div></article>`;
+    });
+  }).filter(Boolean);
+  if (!cards.length) return '<section class="th-ranking-section"><h3>Classements</h3><p class="th-ranking-empty">Aucune poule générée pour cette équipe.</p></section>';
+  const expected = expectedBrassageMatches();
+  const b2Complete = expected > 0 && b1Rows.length === expected && b2Rows.length === expected && b1Rows.every(hasScore) && b2Rows.every(hasScore);
+  const general = overall ? `<article class="th-ranking-card th-ranking-global"><div class="th-ranking-label">Classement général des brassages</div><strong class="th-ranking-position">${hasResults ? `${overall.rank}<small> / ${global.length}</small>` : '—'}</strong><span class="th-ranking-state">${!hasResults ? 'En attente de résultats' : b2Complete ? 'Brassages terminés' : 'Provisoire · ordre des tableaux'}</span><div class="th-ranking-metrics"><span>B1 : ${escapeHtml(overall.b1Score || '—')}</span><span>B2 : ${escapeHtml(overall.b2Score || '—')}</span></div></article>` : '';
+  return `<section class="th-ranking-section" aria-label="Classements de l’équipe"><h3>Classements de l’équipe</h3><div class="th-ranking-grid">${cards.join('')}${general}</div><p class="th-ranking-empty">Rangs selon les classements officiels de l’application, hors résultats des phases finales.</p></section>`;
+}
 function refreshTeamHistory_v2029() {
   const dialog = document.getElementById('teamHistoryDialog');
   if (!dialog || !dialog.open || teamHistoryName_v2029 === null) return;
@@ -6692,7 +6725,7 @@ function refreshTeamHistory_v2029() {
     <div class="th-stat-loss"><strong>${count('loss')}</strong><span>Défaites</span></div>
     <div><strong>${count('draw')}</strong><span>Égalités</span></div>
   </div><p class="team-history-note">Scores affichés du point de vue de ${escapeHtml(name)}. ${count('pending')} à jouer${count('live') ? ` · ${count('live')} en cours` : ''}.</p>` +
-  teamHistoryRefereeSection_v2031(name) + (rows.length ? [...groups].map(([title,list]) => `<section class="team-history-group"><h3>${escapeHtml(title)}</h3>${list.map(r => {
+  teamHistoryRanking_v2043(name) + teamHistoryRefereeSection_v2031(name) + (rows.length ? [...groups].map(([title,list]) => `<section class="team-history-group"><h3>${escapeHtml(title)}</h3>${list.map(r => {
     const m = r.m;
     const meta = teamHistoryMeta_v2031(m);
     return `<article class="team-history-match"><div class="th-opponent"><small>${escapeHtml(meta)}</small><strong>vs ${teamDisplay(r.opponent)}</strong><span class="th-match-ref">⚑ Arbitre : <b>${teamHistoryRefereeLabel_v2031(m)}</b></span></div><strong class="th-score">${escapeHtml(r.score)}</strong><span class="th-result th-${r.type}">${r.result}</span></article>`;
@@ -6922,4 +6955,4 @@ function refreshFavoriteUpcoming_v2041(name) {
   });
   refresh();
 })();
-window.CSM_BUILD = 'v20.42-filtres-planning';
+window.CSM_BUILD = 'v20.43-classements-popup';

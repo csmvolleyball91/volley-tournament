@@ -3215,3 +3215,16 @@ th,
 .planning-status.is-done { color:#1e40af; background:#dbeafe; }
 .planning-empty { padding:15px; color:#475569; text-align:center; }
 @media(max-width:768px) { .planning-filters { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+
+/* v20.43 — Rang et statistiques de poule dans la popup. */
+.th-ranking-section { margin:12px 0 16px; }
+.th-ranking-section h3 { margin:0 0 8px; color:#0b2854; font-size:15px; }
+.th-ranking-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.th-ranking-card { display:flex; flex-direction:column; gap:4px; background:#f4f7fc; border:1px solid #d6e0ef; border-radius:10px; padding:10px; min-width:0; overflow-wrap:anywhere; }
+.th-ranking-label { font-weight:800; font-size:12px; color:#0b2854; }
+.th-ranking-position { font-size:27px; color:#0b2854; font-variant-numeric:tabular-nums; line-height:1.15; }
+.th-ranking-position small { font-size:13px; font-weight:600; color:#64748b; }
+.th-ranking-state { color:#526078; font-size:11px; }
+.th-ranking-metrics { display:flex; flex-wrap:wrap; gap:3px 9px; color:#334155; font-size:11px; font-variant-numeric:tabular-nums; }
+.th-ranking-global { grid-column:1/-1; background:#fffbeb; border-color:#e8c65c; }
+.th-ranking-empty { font-size:11px; color:#526078; margin:7px 0 0; }
