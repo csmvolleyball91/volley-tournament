@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_43">
+  <link rel="stylesheet" href="style.css?v=20_44">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -123,6 +123,10 @@
 
   <div id="score" class="section hidden score-screen">
     <h2>Saisie match</h2>
+    <div id="scoreWakeLock" class="score-wake-lock" hidden>
+      <span id="scoreWakeLockStatus" role="status" aria-live="polite"></span>
+      <button id="scoreWakeLockRetry" type="button" hidden>Réactiver</button>
+    </div>
     <div id="courtView"></div>
     <h3>Matchs à jouer</h3>
     <p class="small">Choisis un match dans la liste. Dès qu’il est lancé, il disparaît des matchs à jouer.</p>
@@ -286,6 +290,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_43"></script>
+  <script src="script.js?v=20_44"></script>
 </body>
 </html>

@@ -3228,3 +3228,11 @@ th,
 .th-ranking-metrics { display:flex; flex-wrap:wrap; gap:3px 9px; color:#334155; font-size:11px; font-variant-numeric:tabular-nums; }
 .th-ranking-global { grid-column:1/-1; background:#fffbeb; border-color:#e8c65c; }
 .th-ranking-empty { font-size:11px; color:#526078; margin:7px 0 0; }
+
+
+/* v20.44 — Indicateur discret, uniquement pendant la saisie d'un match. */
+.score-wake-lock { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:0 0 8px; padding:7px 10px; border-radius:8px; background:#e2e8f0; color:#334155; font-size:12px; font-weight:700; }
+.score-wake-lock[hidden], .score-wake-lock button[hidden] { display:none !important; }
+.score-wake-lock[data-state="active"] { background:#dcfce7; color:#166534; }
+.score-wake-lock[data-state="unavailable"] { background:#fff3d4; color:#854d0e; }
+.score-wake-lock button { width:auto; min-width:0; margin:0 0 0 auto; padding:5px 10px; font-size:12px; box-shadow:none; }

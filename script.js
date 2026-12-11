@@ -6956,3 +6956,96 @@ function refreshFavoriteUpcoming_v2041(name) {
   refresh();
 })();
 window.CSM_BUILD = 'v20.43-classements-popup';
+
+
+/* v20.44 — Maintien de l’écran pendant la saisie terrain (API native, sans effet sur les scores). */
+(function initScoreWakeLock_v2044() {
+  const panel = document.getElementById('scoreWakeLock');
+  const status = document.getElementById('scoreWakeLockStatus');
+  const retry = document.getElementById('scoreWakeLockRetry');
+  if (!panel || !status || !retry) return;
+  let lock = null;
+  let pending = false;
+  let attemptedKey = null;
+  let pageAway = false;
+  const supported = () => window.isSecureContext && typeof navigator.wakeLock?.request === 'function';
+
+  function eligibleMatch() {
+    if (pageAway || document.visibilityState !== 'visible' || currentSection !== 'score' || activeScoreMatchId == null) return null;
+    const m = (matches || []).find(x => String(x.id) === String(activeScoreMatchId));
+    return m && !isDoneMatch(m) && isLiveMatchStatus(m) && canEditMatch(m) ? String(m.id) : null;
+  }
+  function display(state, text, canRetry = false) {
+    panel.hidden = state === 'hidden';
+    panel.dataset.state = state;
+    if (status.textContent !== text) status.textContent = text;
+    retry.hidden = !canRetry;
+  }
+  async function releaseLock(sentinel) {
+    if (!sentinel || sentinel.released) return;
+    try { await sentinel.release(); } catch (_) { /* Le navigateur gère aussi la libération automatique. */ }
+  }
+  async function sync() {
+    const key = eligibleMatch();
+    if (key === null) {
+      attemptedKey = null;
+      const previous = lock;
+      lock = null;
+      display('hidden', '');
+      await releaseLock(previous);
+      return;
+    }
+    if (!supported()) {
+      display('unavailable', 'Maintien de l’écran non pris en charge. Vérifie la mise en veille du téléphone.');
+      return;
+    }
+    if (lock && !lock.released) {
+      attemptedKey = key;
+      display('active', 'Écran maintenu allumé');
+      return;
+    }
+    if (pending) return;
+    if (attemptedKey === key) return; // Ne pas relancer à chaque rafraîchissement Supabase.
+    attemptedKey = key;
+    pending = true;
+    display('pending', 'Activation du maintien de l’écran…');
+    try {
+      const acquired = await navigator.wakeLock.request('screen');
+      if (eligibleMatch() === null) {
+        await releaseLock(acquired);
+        return;
+      }
+      lock = acquired;
+      attemptedKey = eligibleMatch();
+      acquired.addEventListener('release', () => {
+        if (lock !== acquired) return;
+        lock = null;
+        if (eligibleMatch() !== null) display('unavailable', 'Maintien interrompu par le téléphone.', true);
+        else void sync();
+      }, {once: true});
+      if (acquired.released) {
+        lock = null;
+        display('unavailable', 'Maintien interrompu par le téléphone.', true);
+      } else display('active', 'Écran maintenu allumé');
+    } catch (_) {
+      if (eligibleMatch() !== null) display('unavailable', 'Maintien refusé par le téléphone. Vérifie la batterie ou les réglages.', true);
+    } finally {
+      pending = false;
+      // Une navigation ou un retour au premier plan a pu survenir pendant la demande.
+      void sync();
+    }
+  }
+  retry.addEventListener('click', () => { attemptedKey = null; void sync(); });
+  document.addEventListener('visibilitychange', () => { attemptedKey = null; void sync(); });
+  window.addEventListener('pagehide', () => { pageAway = true; void sync(); });
+  window.addEventListener('pageshow', () => { pageAway = false; attemptedKey = null; void sync(); });
+  const renderScoreBefore = renderScoreSection;
+  renderScoreSection = function() { renderScoreBefore(); void sync(); };
+  const renderAllBefore = renderAll;
+  renderAll = function() { renderAllBefore(); void sync(); };
+  // Fin de match réussie ou reset : libération dès que la session locale est effacée.
+  const clearSessionBefore = clearLocalMatchSession;
+  clearLocalMatchSession = function(id) { clearSessionBefore(id); void sync(); };
+  void sync();
+})();
+window.CSM_BUILD = 'v20.44-maintien-ecran-arbitrage';
