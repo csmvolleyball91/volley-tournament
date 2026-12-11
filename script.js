@@ -1208,6 +1208,8 @@ function updateForfeitWinnerOptions() {
     <option value="a">${m.team_a}</option>
     <option value="b">${m.team_b}</option>
   `;
+  const winInput = document.getElementById('forfeitWinnerScore');
+  if (winInput) winInput.value = isPointsBrassage_v2037(m) ? brassageTarget_v2037() : 15;
 }
 
 async function adminApplyForfeit() {
@@ -1229,6 +1231,7 @@ async function adminApplyForfeit() {
     return;
   }
 
+  if (isPointsBrassage_v2037(m)) { const error = pointsFinalError_v2037(winnerScore,loserScore); if (error || winnerScore <= loserScore) { alert(error || 'Le vainqueur doit atteindre le plafond.'); return; } }
   const scoreA = winnerSide === 'a' ? winnerScore : loserScore;
   const scoreB = winnerSide === 'b' ? winnerScore : loserScore;
   const winner = winnerSide === 'a' ? m.team_a : m.team_b;
@@ -1377,6 +1380,7 @@ async function adminUpdateScore(id) {
   const b = Number(document.getElementById(`fixB_${id}`).value || 0);
   if (!Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b < 0) { alert('Score invalide.'); return; }
   if (a === b) { alert('Match nul impossible.'); return; }
+  if (isPointsBrassage_v2037(m)) { const error = pointsFinalError_v2037(a,b); if (error) { alert(error); return; } }
   const winner = a > b ? m.team_a : m.team_b;
   const completedAt = getCompletionIso(m) || new Date().toISOString();
   if (!confirm(`Confirmer la correction ?
@@ -1658,8 +1662,8 @@ async function regenerateBrassage1() {
 
 
 function randomMatchScore() {
-  const winnerScore = 15;
-  const loserScore = 6 + Math.floor(Math.random() * 8); // 6 à 13
+  const winnerScore = brassageMode_v2037() === 'points' ? brassageTarget_v2037() : 15;
+  const loserScore = brassageMode_v2037() === 'points' ? Math.floor(Math.random() * winnerScore) : 6 + Math.floor(Math.random() * 8);
   if (Math.random() < 0.5) return { score_a: winnerScore, score_b: loserScore };
   return { score_a: loserScore, score_b: winnerScore };
 }
@@ -2137,6 +2141,7 @@ async function assignRefsAndCodes() {
 
 client.channel('matches-live')
   .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, () => loadData())
+  .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'settings' }, () => loadData())
   .subscribe();
 
 loadData();
@@ -2341,7 +2346,8 @@ async function adminForfeitPromptFlow() {
   const winnerRaw = prompt(`Vainqueur ?\n1. ${m.team_a}\n2. ${m.team_b}`);
   if (winnerRaw === null) return;
   const winnerSide = String(winnerRaw).trim() === '2' ? 'b' : 'a';
-  const scoreRaw = prompt('Score à appliquer ?\nExemple : 15-0', '15-0');
+  const defaultScore = isPointsBrassage_v2037(m) ? `${brassageTarget_v2037()}-0` : '15-0';
+  const scoreRaw = prompt('Score à appliquer ?\nExemple : '+defaultScore, defaultScore);
   if (scoreRaw === null) return;
   const mm = String(scoreRaw).trim().match(/^(\d+)\s*[-:]\s*(\d+)$/);
   if (!mm) {
@@ -2354,6 +2360,7 @@ async function adminForfeitPromptFlow() {
     alert('Score invalide : il faut un vainqueur.');
     return;
   }
+  if (isPointsBrassage_v2037(m)) { const error = pointsFinalError_v2037(winScore,loseScore); if (error || winScore <= loseScore) { alert(error || 'Le vainqueur doit atteindre le plafond.'); return; } }
   const scoreA = winnerSide === 'a' ? winScore : loseScore;
   const scoreB = winnerSide === 'b' ? winScore : loseScore;
   const winner = winnerSide === 'a' ? m.team_a : m.team_b;
@@ -3037,7 +3044,7 @@ function writeStartedAtEverywhere(id, value) {
 }
 
 function ensureStableChronoForMatch(m) {
-  if (!m || !m.id) return '';
+  if (!m || !m.id || isPointsBrassage_v2037(m)) return '';
   let started = readAnyStartedAtForMatch(m);
   if (!started) started = new Date().toISOString();
   writeStartedAtEverywhere(m.id, started);
@@ -3064,8 +3071,21 @@ matchStartedMs = function(m) {
 };
 
 const changePointBase_v173s = changePoint;
+const pointWrites_v2037 = new Set();
 changePoint = async function(id, side, delta) {
   const m = matches.find(function(x) { return String(x.id) === String(id); });
+  if (isPointsBrassage_v2037(m)) {
+    const key = String(id);
+    if (!isLiveMatchStatus(m) || !canEditMatch(m) || pointWrites_v2037.has(key)) return;
+    if (!['a','b'].includes(side) || ![-1,1].includes(delta)) return;
+    const a = Number(m.score_a || 0), b = Number(m.score_b || 0);
+    if (delta > 0 && Math.max(a,b) >= brassageTarget_v2037()) return;
+    if (delta < 0 && (side === 'a' ? a : b) <= 0) return;
+    pointWrites_v2037.add(key);
+    try { await changePointBase_v173s(m.id, side, delta); }
+    finally { pointWrites_v2037.delete(key); }
+    return;
+  }
   if (m) ensureStableChronoForMatch(m);
   await changePointBase_v173s(id, side, delta);
   const refreshed = matches.find(function(x) { return String(x.id) === String(id); });
@@ -3077,6 +3097,7 @@ const addPointBase_v173s = typeof addPoint === 'function' ? addPoint : null;
 if (addPointBase_v173s) {
   addPoint = async function(id, side) {
     const m = matches.find(function(x) { return String(x.id) === String(id); });
+    if (isPointsBrassage_v2037(m)) return changePoint(id, side, 1);
     if (m) ensureStableChronoForMatch(m);
     await addPointBase_v173s(id, side);
     const refreshed = matches.find(function(x) { return String(x.id) === String(id); });
@@ -3969,8 +3990,7 @@ window.CSM_BUILD = 'v19.11-no-chrono-tableaux';
 
 /* v19.12 - tableaux: no chrono + mixed principal/consolante launch order */
 function isTimedMatch_v1912(m) {
-  if (!m) return false;
-  return String(m.phase || '') === 'Brassage 1' || String(m.phase || '') === 'Brassage 2';
+  return isTimedScoreMatch_v1919(m);
 }
 
 // Un match de tableau se joue aux points, sans chrono.
@@ -4029,6 +4049,7 @@ renderMatchScoreboard = function(m) {
 
 const validateFinalScore_base_v1912 = validateFinalScore;
 validateFinalScore = function(m) {
+  if (isPointsBrassage_v2037(m)) return pointsFinalError_v2037(Number(m.score_a || 0), Number(m.score_b || 0));
   const base = validateFinalScore_base_v1912(m);
   if (base) return base;
   if (m && isBracketMatch(m)) {
@@ -4466,8 +4487,28 @@ requestAdminAccess = function() {
   if (currentSection === 'admin') setActiveNavButton_v1919('admin');
 };
 
+function isBrassageMatch_v2037(m) {
+  return !!m && (m.phase === 'Brassage 1' || m.phase === 'Brassage 2');
+}
+function brassageMode_v2037() {
+  return settings?.brassage_mode === 'points' ? 'points' : 'time';
+}
+function brassageTarget_v2037() {
+  const n = Number(settings?.brassage_target_points);
+  return Number.isInteger(n) && n >= 1 && n <= 99 ? n : 15;
+}
+function isPointsBrassage_v2037(m) {
+  return isBrassageMatch_v2037(m) && brassageMode_v2037() === 'points';
+}
 function isTimedScoreMatch_v1919(m) {
-  return !!m && (String(m.phase || '') === 'Brassage 1' || String(m.phase || '') === 'Brassage 2');
+  return isBrassageMatch_v2037(m) && !isPointsBrassage_v2037(m);
+}
+function pointsFinalError_v2037(a,b) {
+  const target = brassageTarget_v2037();
+  if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0 || Math.max(a,b) !== target || a === b) {
+    return `Match en ${target} points : un seul score doit atteindre exactement ${target}, l’autre doit être inférieur.`;
+  }
+  return '';
 }
 
 function hasChronoStarted_v1919(m) {
@@ -4651,8 +4692,31 @@ function renderBracketPointScoreboard_v1919(m) {
   `;
 }
 
+function renderBrassagePointScoreboard_v2037(m) {
+  const locked = !canEditMatch(m) || isDoneMatch(m);
+  const target = brassageTarget_v2037();
+  const a = Number(m.score_a || 0), b = Number(m.score_b || 0);
+  const reached = Math.max(a,b) >= target;
+  const canFinish = !pointsFinalError_v2037(a,b);
+  return `<div class="scoreboard-full scoreboard-polish-k scoreboard-tableau-nochrono scoreboard-v1919">
+    ${['a','b'].map(side => {
+      const score = side === 'a' ? a : b;
+      return `<div class="score-half team-${side}">
+        <div class="team-title team-name-fit">${escapeHtml(m['team_'+side])}${serviceBall(m,side)}</div>
+        <button class="score-action top-action" ${locked || reached ? 'disabled' : `onclick="changePoint(${m.id}, '${side}', 1)"`}>+</button>
+        <div class="mega-score">${score}</div>
+        <button class="score-action bottom-action" ${locked || score <= 0 ? 'disabled' : `onclick="changePoint(${m.id}, '${side}', -1)"`}>−</button>
+      </div>`;
+    }).join('<div class="center-controls center-controls-k center-controls-nochrono">'+
+      `<div class="mini-meta">T${m.court || '-'} · ${escapeHtml(m.phase)}</div>
+       <div class="mini-meta mini-meta-rule">Match en ${target} points</div>
+       <div class="mini-meta" role="status">${canFinish ? 'Score final à valider' : reached ? 'Corriger le score' : 'Premier à '+target+' points'}</div>
+       ${locked ? lockedMatchHtml(m) : `<button class="danger finish-btn finish-btn-k" ${canFinish ? `onclick="finishMatch(${m.id})"` : 'disabled'}>Terminer le match</button>`}
+       </div>`)}</div>`;
+}
 renderMatchScoreboard = function(m) {
   if (!m) return '';
+  if (isPointsBrassage_v2037(m)) return renderBrassagePointScoreboard_v2037(m);
   if (isBracketMatch(m) && !isDoneMatch(m)) {
     const html = renderBracketPointScoreboard_v1919(m);
     setTimeout(function(){ updateChronoDisplays(); }, 50);
@@ -5241,6 +5305,21 @@ async function saveSettings() {
   if (!adminUnlocked) return;
   const payload = { start_time:document.getElementById('cfgStart').value, match_duration:Number(document.getElementById('cfgDuration').value), break_duration:Number(document.getElementById('cfgBreak').value), break_between_rounds:Number(document.getElementById('cfgRoundBreak').value), courts_count:Number(document.getElementById('cfgCourts').value), updated_at:new Date().toISOString() };
   const cfgTeams = document.getElementById('cfgTeams'); if (cfgTeams) payload.teams_count = Number(cfgTeams.value);
+  const mode = document.getElementById('cfgBrassageMode').value;
+  const target = Number(document.getElementById('cfgBrassageTarget').value);
+  if (!['time','points'].includes(mode) || !Number.isInteger(target) || target < 1 || target > 99) { alert('Choisis un plafond entier de 1 à 99 points.'); return; }
+  if (!Number.isInteger(payload.match_duration) || payload.match_duration < 1) { alert('La durée de match ou de créneau doit être un nombre positif de minutes.'); return; }
+  const changesFormat = mode !== brassageMode_v2037() || (mode === 'points' && target !== brassageTarget_v2037());
+  if (changesFormat) {
+    // Check the actual server state before changing shared playing rules.
+    const fresh = await client.from('matches').select('phase,status,score_a,score_b').in('phase',['Brassage 1','Brassage 2']);
+    if (fresh.error) { alert('Impossible de vérifier les matchs : '+fresh.error.message); return; }
+    if ((fresh.data || []).some(m => isLiveMatchStatus(m) || isDoneMatch(m) || Number(m.score_a || 0) || Number(m.score_b || 0))) {
+      alert('Le format ne peut plus être modifié après le début des brassages. Pour un nouveau tournoi, réinitialise d’abord les matchs.'); return;
+    }
+  }
+  payload.brassage_mode = mode;
+  payload.brassage_target_points = target;
   const { error } = await client.from('settings').update(payload).eq('id', 1);
   document.getElementById('adminMsg').innerText = error ? error.message : 'Configuration sauvegardée ✅'; await loadData();
 }
@@ -6592,4 +6671,33 @@ function refreshTeamHistory_v2029() {
     if (target) target.focus({preventScroll:true});
   });
 })();
-window.CSM_BUILD = 'v20.36-navigation-live-csm';
+/* v20.37 — Mode des brassages : temps ou plafond en points. */
+function refreshBrassageConfig_v2037() {
+  const mode = document.getElementById('cfgBrassageMode');
+  const target = document.getElementById('cfgBrassageTarget');
+  if (!mode || !target) return;
+  const points = mode.value === 'points';
+  target.disabled = !points;
+  document.getElementById('cfgDurationLabel').textContent = points ? 'Durée estimée par match (min)' : 'Durée match brassage (min)';
+  document.getElementById('cfgBrassageHelp').textContent = points
+    ? 'Premier au plafond, sans 2 points d’écart. Horaires indicatifs : durée estimée + pause habituelle.'
+    : 'Matchs chronométrés comme auparavant.';
+}
+const renderAdminBefore_v2037 = renderAdmin;
+window.renderAdmin = renderAdmin = function() {
+  renderAdminBefore_v2037();
+  if (!settings) return;
+  document.getElementById('cfgBrassageMode').value = brassageMode_v2037();
+  document.getElementById('cfgBrassageTarget').value = brassageTarget_v2037();
+  refreshBrassageConfig_v2037();
+};
+const renderPlanningBefore_v2037 = renderPlanning;
+renderPlanning = function() {
+  renderPlanningBefore_v2037();
+  const notice = document.getElementById('brassagePlanningNotice');
+  if (notice) {
+    notice.hidden = brassageMode_v2037() !== 'points';
+    notice.textContent = `Brassages en ${brassageTarget_v2037()} points — horaires prévisionnels, selon la durée réelle des matchs.`;
+  }
+};
+window.CSM_BUILD = 'v20.37-brassages-temps-ou-points';

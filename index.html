@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_36">
+  <link rel="stylesheet" href="style.css?v=20_37">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -73,6 +73,7 @@
       <option value="5">Terrain 5</option>
       <option value="6">Terrain 6</option>
     </select>
+    <p id="brassagePlanningNotice" class="small" hidden></p>
     <div id="planningView"></div>
   </div>
 
@@ -158,12 +159,15 @@
           </div>
           <div class="admin-form-grid">
             <label><span>Départ tournoi</span><input id="cfgStart" type="time" /></label>
-            <label><span>Durée match brassage (min)</span><input id="cfgDuration" type="number" /></label>
+            <label><span>Format des deux brassages</span><select id="cfgBrassageMode" onchange="refreshBrassageConfig_v2037()"><option value="time">Au temps</option><option value="points">Aux points</option></select></label>
+            <label><span>Points maximum</span><input id="cfgBrassageTarget" type="number" min="1" max="99" step="1" value="15" disabled /></label>
+            <label><span id="cfgDurationLabel">Durée match brassage (min)</span><input id="cfgDuration" type="number" min="1" step="1" /></label>
             <label><span>Pause entre matchs (min)</span><input id="cfgBreak" type="number" /></label>
             <label><span>Pause entre brassage 1 et 2 (min)</span><input id="cfgRoundBreak" type="number" /></label>
             <label><span>Nombre de terrains</span><input id="cfgCourts" type="number" /></label>
             <label><span>Nombre d'équipes</span><input id="cfgTeams" type="number" min="18" max="30" /></label>
           </div>
+          <p id="cfgBrassageHelp" class="small"></p>
           <button class="admin-primary" onclick="saveSettings()">Sauvegarder configuration</button>
         </article>
 
@@ -248,6 +252,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_36"></script>
+  <script src="script.js?v=20_37"></script>
 </body>
 </html>
