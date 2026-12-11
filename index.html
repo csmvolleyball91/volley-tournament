@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_34">
+  <link rel="stylesheet" href="style.css?v=20_35">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -34,8 +34,7 @@
     <button onclick="show('brackets')">Tableaux</button>
     <button onclick="show('publicView')">Écran public</button>
     <button id="historyNav" type="button" hidden onclick="show('history')">Historique</button>
-    <button onclick="requestAdminAccess()">Admin</button>
-    <button id="adminLogoutNav" class="admin-logout-nav" type="button" hidden onclick="quitAdmin_v2033()">Quitter le mode Admin</button>
+    <button id="adminNav" type="button" onclick="adminUnlocked ? quitAdmin_v2033() : requestAdminAccess()">Admin</button>
   </div>
 
 
@@ -250,6 +249,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_34"></script>
+  <script src="script.js?v=20_35"></script>
 </body>
 </html>

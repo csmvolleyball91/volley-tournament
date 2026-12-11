@@ -3123,5 +3123,4 @@ th,
 /* v20.32 — Le bouton Historique ne prend aucune place hors mode admin. */
 .nav-grid button[hidden] { display: none !important; }
 
-/* v20.33 — Action de déconnexion distincte dans le menu. */
-.nav-grid button.admin-logout-nav { background: #fff; color: #0b2854; border: 2px solid #d5ab32; }
+

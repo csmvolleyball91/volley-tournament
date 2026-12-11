@@ -214,8 +214,8 @@ async function loadData() {
 function syncHistoryAccess_v2032() {
   const nav = document.getElementById('historyNav');
   if (nav) nav.hidden = !adminUnlocked;
-  const logout = document.getElementById('adminLogoutNav');
-  if (logout) logout.hidden = !adminUnlocked;
+  const adminNav = document.getElementById('adminNav');
+  if (adminNav) adminNav.textContent = adminUnlocked ? 'Quitter Admin' : 'Admin';
   if (!adminUnlocked) {
     const history = document.getElementById('history');
     const view = document.getElementById('historyView');
@@ -6586,4 +6586,4 @@ function refreshTeamHistory_v2029() {
     if (target) target.focus({preventScroll:true});
   });
 })();
-window.CSM_BUILD = 'v20.34-classements-b2-coherents';
+window.CSM_BUILD = 'v20.35-admin-bouton-unique';
