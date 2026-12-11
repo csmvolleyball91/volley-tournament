@@ -6675,6 +6675,7 @@ function refreshTeamHistory_v2029() {
   }
   brackets.addEventListener('click', openHistory);
   standings.addEventListener('click', openHistory);
+  document.getElementById('favoriteTeamBar')?.addEventListener('click', openHistory);
   document.getElementById('teamHistoryClose').addEventListener('click', () => dialog.close());
   document.getElementById('teamHistoryCloseBottom').addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', event => {
@@ -6726,3 +6727,65 @@ renderPlanning = function() {
   }
 };
 window.CSM_BUILD = 'v20.38-brassages-deux-points-ecart';
+
+
+/* v20.39 — Équipe favorite locale, raccourci vers la popup existante. */
+(function initFavoriteTeam_v2039() {
+  const select = document.getElementById('favoriteTeamSelect');
+  const open = document.getElementById('favoriteTeamOpen');
+  const status = document.getElementById('favoriteTeamStatus');
+  if (!select || !open || !status) return;
+  const key = 'csm_favorite_team_v1';
+  let favorite = null;
+  let listSignature = null;
+  let storageUnavailable = false;
+  try { favorite = JSON.parse(localStorage.getItem(key) || 'null'); }
+  catch(e) { favorite = null; }
+  function availableTeams() {
+    return activeTeams().filter(t => t.id != null && typeof t.name === 'string' && t.name.trim() && t.name !== 'À définir');
+  }
+  function refresh() {
+    const list = availableTeams();
+    const signature = JSON.stringify(list.map(t => [String(t.id), t.name]));
+    if (signature !== listSignature) {
+      select.replaceChildren(new Option('Choisir une équipe', ''));
+      list.forEach(t => select.add(new Option(t.name, String(t.id))));
+      listSignature = signature;
+    }
+    // Les identifiants sont réutilisables : ne pas sélectionner une autre équipe par erreur.
+    const chosen = favorite && list.find(t => String(t.id) === favorite.id && t.name === favorite.name);
+    select.value = chosen ? String(chosen.id) : '';
+    select.disabled = !list.length;
+    open.disabled = !chosen;
+    if (chosen) {
+      open.dataset.historyTeam = chosen.name;
+      open.setAttribute('aria-label', 'Historique des matchs et arbitrages de ' + chosen.name);
+    } else {
+      delete open.dataset.historyTeam;
+      open.setAttribute('aria-label', 'Choisis d’abord une équipe favorite');
+    }
+    const message = storageUnavailable ? 'Mémorisation indisponible sur cet appareil.' :
+      (favorite && !chosen && list.length ? 'Équipe non retrouvée : choisis à nouveau ton équipe.' : '');
+    status.textContent = message;
+    status.hidden = !message;
+  }
+  select.addEventListener('change', () => {
+    const chosen = availableTeams().find(t => String(t.id) === select.value);
+    favorite = chosen ? {id: String(chosen.id), name: chosen.name} : null;
+    try {
+      if (favorite) localStorage.setItem(key, JSON.stringify(favorite));
+      else localStorage.removeItem(key);
+      storageUnavailable = false;
+    } catch(e) { storageUnavailable = true; }
+    refresh();
+  });
+  const before = renderAll;
+  renderAll = function() { before(); refresh(); };
+  window.addEventListener('storage', event => {
+    if (event.key !== key && event.key !== null) return;
+    try { favorite = JSON.parse(localStorage.getItem(key) || 'null'); } catch(e) { favorite = null; }
+    refresh();
+  });
+  refresh();
+})();
+window.CSM_BUILD = 'v20.39-equipe-favorite';

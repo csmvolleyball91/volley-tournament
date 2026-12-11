@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_38">
+  <link rel="stylesheet" href="style.css?v=20_39">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -25,6 +25,14 @@
       </div>
     </div>
     <a id="liveCsmLink" class="live-pill" href="#publicView" onclick="event.preventDefault(); show('publicView');" title="Ouvrir l’écran public" aria-label="LIVE CSM – Écran public">LIVE CSM <span aria-hidden="true">↗</span></a>
+    <div id="favoriteTeamBar" class="favorite-team-bar">
+      <label for="favoriteTeamSelect">Mon équipe favorite</label>
+      <div class="favorite-team-controls">
+        <select id="favoriteTeamSelect" disabled><option value="">Choisir une équipe</option></select>
+        <button type="button" id="favoriteTeamOpen" disabled aria-haspopup="dialog" aria-label="Ouvrir l’historique de mon équipe favorite" title="Ouvrir mes matchs et arbitrages"><span aria-hidden="true">★</span> <span>Mes matchs</span></button>
+      </div>
+      <span id="favoriteTeamStatus" role="status" hidden></span>
+    </div>
   </header>
 
   <div class="grid nav-grid">
@@ -253,6 +261,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_38"></script>
+  <script src="script.js?v=20_39"></script>
 </body>
 </html>
