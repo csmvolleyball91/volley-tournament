@@ -7076,4 +7076,4 @@ window.CSM_BUILD = 'v20.43-classements-popup';
 })();
 window.CSM_BUILD = 'v20.44-maintien-ecran-arbitrage';
 
-window.CSM_BUILD = 'v20.45-balle-de-match';
+window.CSM_BUILD = 'v20.46-saisie-match';
