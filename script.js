@@ -5064,13 +5064,13 @@ function renderStandings() {
     html += `<div class="ranking-phase"><div class="ranking-phase-title"><span>${phase}</span><small>Classement : % victoires, ratio points marqués/encaissés, puis points marqués</small></div><div class="ranking-grid">`;
     pools.forEach(pool => {
       const statsRows = poolStats(phase, pool);
-      const topThree = statsRows.slice(0,3).map(([name,s],i) => `<div class="ranking-podium-item rank-${i+1}"><span class="ranking-medal">${i===0?'🥇':i===1?'🥈':'🥉'}</span><strong>${teamDisplay(name)}</strong><small>${Math.round(s.winPct*100)}% · Ratio ${fmtRatio(s && s.ratio)}</small></div>`).join('');
-      const rows = statsRows.map(([name,s],i) => `<tr class="rank-row ${i<3?'rank-highlight':''}"><td><span class="rank-badge">${i+1}</span></td><td class="team-cell"><b>${teamDisplay(name)}</b></td><td class="score-cell">${Math.round(s.winPct*100)}%</td><td>${fmtRatio(s && s.ratio)}</td><td>${s.mj}</td><td>${s.v}</td><td>${s.d}</td><td>${s.pm}</td></tr>`).join('');
+      const topThree = statsRows.slice(0,3).map(([name,s],i) => `<div class="ranking-podium-item rank-${i+1}"><span class="ranking-medal">${i===0?'🥇':i===1?'🥈':'🥉'}</span><strong>${teamHistoryLink_v2029(name)}</strong><small>${Math.round(s.winPct*100)}% · Ratio ${fmtRatio(s && s.ratio)}</small></div>`).join('');
+      const rows = statsRows.map(([name,s],i) => `<tr class="rank-row ${i<3?'rank-highlight':''}"><td><span class="rank-badge">${i+1}</span></td><td class="team-cell"><b>${teamHistoryLink_v2029(name)}</b></td><td class="score-cell">${Math.round(s.winPct*100)}%</td><td>${fmtRatio(s && s.ratio)}</td><td>${s.mj}</td><td>${s.v}</td><td>${s.d}</td><td>${s.pm}</td></tr>`).join('');
       html += `<section class="ranking-card"><div class="ranking-card-head"><h3>Poule ${pool}</h3><span>${statsRows.length} équipes</span></div><div class="ranking-podium">${topThree}</div><div class="table-scroll"><table class="ranking-table"><tr><th>#</th><th>Équipe</th><th>%V</th><th>Ratio</th><th>MJ</th><th>V</th><th>D</th><th>PM</th></tr>${rows}</table></div></section>`;
     });
     html += `</div></div>`;
   });
-  div.innerHTML = html || '<div class="card">Aucun classement disponible.</div>';
+  div.innerHTML = html ? '<p class="team-history-hint">Clique sur une équipe pour consulter son historique de matchs.</p>' + html : '<div class="card">Aucun classement disponible.</div>';
 }
 function levelWeightForB1(level){
   const l = levelShort(level);
@@ -6464,7 +6464,7 @@ function renderBrackets() {
   window.CSM_BUILD = 'v20.28-pointage-equipes';
 })();
 
-/* v20.29 - Historique par équipe, consultation seule depuis Tableaux. */
+/* v20.30 - Historique par équipe depuis Tableaux et Classements. */
 let teamHistoryName_v2029 = null;
 let teamHistoryOrigin_v2029 = null;
 function teamHistoryLink_v2029(name) {
@@ -6534,17 +6534,22 @@ function refreshTeamHistory_v2029() {
 (function initTeamHistory_v2029(){
   const dialog = document.getElementById('teamHistoryDialog');
   const brackets = document.getElementById('brackets');
-  if (!dialog || !brackets) return;
-  brackets.addEventListener('click', event => {
+  const standings = document.getElementById('standings');
+  if (!dialog || !brackets || !standings) return;
+  let originSection = null;
+  function openHistory(event) {
     const button = event.target.closest('[data-history-team]');
     if (!button) return;
+    originSection = event.currentTarget;
     teamHistoryOrigin_v2029 = button;
     teamHistoryName_v2029 = button.dataset.historyTeam;
     dialog.showModal();
     refreshTeamHistory_v2029();
     document.getElementById('teamHistoryBody').scrollTop = 0;
     document.getElementById('teamHistoryClose').focus();
-  });
+  }
+  brackets.addEventListener('click', openHistory);
+  standings.addEventListener('click', openHistory);
   document.getElementById('teamHistoryClose').addEventListener('click', () => dialog.close());
   document.getElementById('teamHistoryCloseBottom').addEventListener('click', () => dialog.close());
   dialog.addEventListener('click', event => {
@@ -6554,10 +6559,11 @@ function refreshTeamHistory_v2029() {
   });
   dialog.addEventListener('close', () => {
     const name = teamHistoryName_v2029;
-    const target = teamHistoryOrigin_v2029?.isConnected ? teamHistoryOrigin_v2029 : [...brackets.querySelectorAll('[data-history-team]')].find(b => b.dataset.historyTeam === name);
+    const target = teamHistoryOrigin_v2029?.isConnected ? teamHistoryOrigin_v2029 : [...(originSection || brackets).querySelectorAll('[data-history-team]')].find(b => b.dataset.historyTeam === name);
     teamHistoryName_v2029 = null;
     teamHistoryOrigin_v2029 = null;
+    originSection = null;
     if (target) target.focus({preventScroll:true});
   });
-  window.CSM_BUILD = 'v20.29-historique-equipes-tableaux';
+  window.CSM_BUILD = 'v20.30-historique-equipes-classements-tableaux';
 })();
