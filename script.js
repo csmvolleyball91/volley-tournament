@@ -214,12 +214,26 @@ async function loadData() {
 function syncHistoryAccess_v2032() {
   const nav = document.getElementById('historyNav');
   if (nav) nav.hidden = !adminUnlocked;
+  const logout = document.getElementById('adminLogoutNav');
+  if (logout) logout.hidden = !adminUnlocked;
   if (!adminUnlocked) {
     const history = document.getElementById('history');
     const view = document.getElementById('historyView');
     if (history) history.classList.add('hidden');
     if (view) view.innerHTML = '';
   }
+}
+
+// v20.33 — Déconnexion locale, sans toucher aux données du tournoi.
+function quitAdmin_v2033() {
+  if (!adminUnlocked) return;
+  adminUnlocked = false;
+  document.getElementById('adminPanel')?.classList.add('hidden');
+  document.getElementById('adminToolsAlwaysVisible')?.remove();
+  const msg = document.getElementById('adminMsg');
+  if (msg) msg.innerText = '';
+  syncHistoryAccess_v2032();
+  show('planning');
 }
 
 function ensureVisibleSection() {
@@ -6549,5 +6563,5 @@ function refreshTeamHistory_v2029() {
     originSection = null;
     if (target) target.focus({preventScroll:true});
   });
-  window.CSM_BUILD = 'v20.32-navigation-historique-admin';
+  window.CSM_BUILD = 'v20.33-deconnexion-admin';
 })();
