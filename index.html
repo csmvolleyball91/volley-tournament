@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_41">
+  <link rel="stylesheet" href="style.css?v=20_42">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -72,6 +72,8 @@
 
   <div id="planning" class="section hidden">
     <h2>Planning</h2>
+    <div class="planning-filters" aria-label="Filtres du planning">
+    <div class="planning-filter-field"><label for="phaseFilter">Phase</label>
     <select id="phaseFilter" onchange="renderPlanning()">
       <option value="">Toutes les phases</option>
       <option value="Brassage 1">Brassage 1</option>
@@ -79,6 +81,7 @@
       <option value="Tableau principal">Tableau principal</option>
       <option value="Consolante">Consolante</option>
     </select>
+    </div><div class="planning-filter-field"><label for="courtFilter">Terrain</label>
     <select id="courtFilter" onchange="renderPlanning()">
       <option value="">Tous les terrains</option>
       <option value="1">Terrain 1</option>
@@ -88,6 +91,20 @@
       <option value="5">Terrain 5</option>
       <option value="6">Terrain 6</option>
     </select>
+    </div>
+    <div class="planning-filter-field"><label for="planningStatusFilter">Statut</label>
+      <select id="planningStatusFilter" onchange="renderPlanning()">
+        <option value="">Tous les statuts</option><option value="pending">À venir</option><option value="live">En cours</option><option value="done">Terminés</option>
+      </select>
+    </div>
+    <div class="planning-filter-field"><label for="planningFavoriteFilter">Équipe</label>
+      <select id="planningFavoriteFilter" onchange="renderPlanning()" disabled>
+        <option value="">Toutes les équipes</option><option value="favorite">Mon équipe : matchs et arbitrages</option><option value="playing">Mon équipe : matchs</option><option value="refereeing">Mon équipe : arbitrages</option>
+      </select>
+    </div>
+    <div class="planning-filter-summary"><span id="planningFilterCount" role="status" aria-live="polite"></span><button type="button" id="planningResetFilters" onclick="resetPlanningFilters_v2042()">Réinitialiser les filtres</button></div>
+    <p id="planningFavoriteHint" class="small" hidden>Choisis une équipe favorite dans l’en-tête pour filtrer son programme.</p>
+    </div>
     <p id="brassagePlanningNotice" class="small" hidden></p>
     <p class="team-history-hint">Clique sur une équipe (joueuse ou arbitre) pour consulter ses matchs et arbitrages.</p>
     <div id="planningView"></div>
@@ -269,6 +286,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_41"></script>
+  <script src="script.js?v=20_42"></script>
 </body>
 </html>

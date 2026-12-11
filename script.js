@@ -3312,30 +3312,72 @@ finishMatch = async function(id) {
 
 /* v17.3v - reset tournoi propre : suppression des anciens tableaux + planning par ordre de phase */
 const renderPlanningBase_v173v = typeof renderPlanning === 'function' ? renderPlanning : null;
+// v20.42 — Filtres de lecture du planning, sans modifier les données.
+function planningStatus_v2042(m) {
+  return isDoneMatch(m) ? 'done' : isLiveMatchStatus(m) ? 'live' : 'pending';
+}
+function planningRows_v2042() {
+  // Même génération B2 que les classements et les historiques.
+  const b2 = window.uniquePhaseMatches ? window.uniquePhaseMatches('Brassage 2') : (matches || []).filter(m => m.phase === 'Brassage 2');
+  return [...(matches || []).filter(m => m && m.phase !== 'Brassage 2'), ...b2].filter(m => !isArchivedMatch_v173y(m));
+}
+function filterPlanningRows_v2042(rows, phase, court, status, scope, favorite) {
+  return rows.filter(m => {
+    if (phase && m.phase !== phase) return false;
+    if (court && String(m.court) !== court) return false;
+    if (status && planningStatus_v2042(m) !== status) return false;
+    if (scope && favorite) {
+      const playing = m.team_a === favorite || m.team_b === favorite;
+      const refereeing = m.referee_team === favorite;
+      if (scope === 'playing') return playing;
+      if (scope === 'refereeing') return refereeing;
+      return playing || refereeing;
+    }
+    return true;
+  });
+}
+function resetPlanningFilters_v2042() {
+  for (const id of ['phaseFilter','courtFilter','planningStatusFilter','planningFavoriteFilter']) {
+    const el = document.getElementById(id); if (el) el.value = '';
+  }
+  renderPlanning();
+}
 renderPlanning = function() {
   const div = document.getElementById('planningView');
   if (!div) return;
-  const courtEl = document.getElementById('courtFilter');
-  const court = courtEl ? courtEl.value : '';
-  const phaseEl = document.getElementById('phaseFilter');
-  const phase = phaseEl ? phaseEl.value : '';
-  let list = [...matches];
-  if (court) list = list.filter(m => String(m.court) === court);
-  if (phase) list = list.filter(m => m.phase === phase);
-  list.sort(tournamentPlaySort);
-  div.innerHTML = `<table>
+  const value = id => document.getElementById(id)?.value || '';
+  const favorite = document.getElementById('favoriteTeamOpen')?.dataset.historyTeam || '';
+  const scope = document.getElementById('planningFavoriteFilter');
+  const hint = document.getElementById('planningFavoriteHint');
+  if (scope) {
+    scope.disabled = !favorite;
+    if (!favorite) scope.value = '';
+  }
+  if (hint) hint.hidden = !!favorite;
+  const rows = planningRows_v2042();
+  const list = filterPlanningRows_v2042(rows, value('phaseFilter'), value('courtFilter'), value('planningStatusFilter'), scope?.value || '', favorite).sort(tournamentPlaySort);
+  const count = document.getElementById('planningFilterCount');
+  const summary = `${list.length} match${list.length === 1 ? '' : 's'} affiché${list.length === 1 ? '' : 's'} sur ${rows.length}`;
+  if (count && count.textContent !== summary) count.textContent = summary;
+  if (!list.length) {
+    div.innerHTML = '<p class="planning-empty">' + (rows.length ? 'Aucun match ne correspond à ces filtres.' : 'Aucun match programmé pour le moment.') + '</p>';
+    return;
+  }
+  div.innerHTML = `<div class="table-scroll"><table>
     <tr><th>Heure</th><th>Terrain</th><th>Phase</th><th>Poule</th><th>Match</th><th>Arbitre</th><th>Score</th><th>Statut</th></tr>
-    ${list.map(m => `<tr>
-      <td>${computedScheduledTime(m) || ''}</td>
-      <td>T${m.court || '-'}</td>
-      <td>${m.phase || '-'}</td>
-      <td>${m.pool || '-'}</td>
-      <td>#${m.id} ${m.team_a || 'À définir'} vs ${m.team_b || 'À définir'}</td>
-      <td>${m.referee_team || '-'}</td>
+    ${list.map(m => {
+      const state = planningStatus_v2042(m);
+      return `<tr>
+      <td>${escapeHtml(computedScheduledTime(m) || '')}</td>
+      <td>T${escapeHtml(m.court || '-')}</td>
+      <td>${escapeHtml(m.phase || '-')}</td>
+      <td>${escapeHtml(m.pool || '-')}</td>
+      <td>#${escapeHtml(m.id)} ${teamHistoryLink_v2029(m.team_a)} vs ${teamHistoryLink_v2029(m.team_b)}</td>
+      <td>${m.referee_team ? teamHistoryLink_v2029(m.referee_team, true) : '-'}</td>
       <td>${scoreText(m)}</td>
-      <td>${statusText(m)}</td>
-    </tr>`).join('')}
-  </table>`;
+      <td><span class="planning-status is-${state}">${state === 'done' ? 'Terminé' : state === 'live' ? 'En cours' : 'À venir'}</span></td>
+    </tr>`; }).join('')}
+  </table></div>`;
 };
 
 resetScores = async function() {
@@ -6846,6 +6888,7 @@ function refreshFavoriteUpcoming_v2041(name) {
     select.value = chosen ? String(chosen.id) : '';
     select.disabled = !list.length;
     open.disabled = !chosen;
+    const previousName = open.dataset.historyTeam || '';
     if (chosen) {
       open.dataset.historyTeam = chosen.name;
       open.setAttribute('aria-label', 'Historique des matchs et arbitrages de ' + chosen.name);
@@ -6858,6 +6901,7 @@ function refreshFavoriteUpcoming_v2041(name) {
     status.textContent = message;
     status.hidden = !message;
     refreshFavoriteUpcoming_v2041(chosen ? chosen.name : null);
+    if (previousName !== (chosen ? chosen.name : '')) renderPlanning();
   }
   select.addEventListener('change', () => {
     const chosen = availableTeams().find(t => String(t.id) === select.value);
@@ -6878,4 +6922,4 @@ function refreshFavoriteUpcoming_v2041(name) {
   });
   refresh();
 })();
-window.CSM_BUILD = 'v20.41-programme-equipe-favorite';
+window.CSM_BUILD = 'v20.42-filtres-planning';
