@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_35">
+  <link rel="stylesheet" href="style.css?v=20_36">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -24,15 +24,14 @@
         <p class="small" id="subtitle">Chargement...</p>
       </div>
     </div>
-    <div class="live-pill">LIVE CSM</div>
+    <a id="liveCsmLink" class="live-pill" href="#publicView" onclick="event.preventDefault(); show('publicView');" title="Ouvrir l’écran public" aria-label="LIVE CSM – Écran public">LIVE CSM <span aria-hidden="true">↗</span></a>
   </header>
 
   <div class="grid nav-grid">
     <button onclick="show('planning')">Planning</button>
-    <button onclick="show('standings')">Classements</button>
+    <button onclick="show('standings')">Classement brassages</button>
     <button onclick="show('score')">Saisie terrain</button>
-    <button onclick="show('brackets')">Tableaux</button>
-    <button onclick="show('publicView')">Écran public</button>
+    <button onclick="show('brackets')">Classements tableaux</button>
     <button id="historyNav" type="button" hidden onclick="show('history')">Historique</button>
     <button id="adminNav" type="button" onclick="adminUnlocked ? quitAdmin_v2033() : requestAdminAccess()">Admin</button>
   </div>
@@ -78,12 +77,12 @@
   </div>
 
   <div id="standings" class="section hidden">
-    <h2>Classements</h2>
+    <h2>Classement brassages</h2>
     <div id="standingsView"></div>
   </div>
 
   <div id="brackets" class="section hidden">
-    <h2>Tableaux</h2>
+    <h2>Classements tableaux</h2>
     <div id="globalRankingView"></div>
     <div id="bracketsView"></div>
   </div>
@@ -249,6 +248,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_35"></script>
+  <script src="script.js?v=20_36"></script>
 </body>
 </html>

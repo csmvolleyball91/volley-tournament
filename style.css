@@ -3124,3 +3124,19 @@ th,
 .nav-grid button[hidden] { display: none !important; }
 
 
+
+/* v20.36 — Lien vers l'écran public dans l'en-tête. */
+#liveCsmLink { display:inline-flex; align-items:center; gap:6px; flex-shrink:0; text-decoration:none; white-space:nowrap; cursor:pointer; position:relative; }
+#liveCsmLink:hover { background:#fff1b3; }
+#liveCsmLink:focus-visible { outline:3px solid white; outline-offset:3px; }
+#liveCsmLink.nav-active { background:#fff; box-shadow:0 0 0 3px var(--club-yellow); }
+@media (min-width:769px) {
+  .nav-grid { grid-template-columns:repeat(auto-fit,minmax(120px,1fr)); }
+  .nav-grid button { overflow-wrap:normal; }
+}
+@media (max-width:768px) {
+  .hero.club-hero { display:flex; align-items:center; padding:7px 10px; margin:0 0 8px; border-radius:12px; gap:8px; }
+  .club-hero .club-logo, .club-hero .eyebrow, .club-hero #subtitle { display:none; }
+  .club-hero h1 { font-size:15px; margin:0; }
+  #liveCsmLink { padding:7px 10px; font-size:11px; }
+}

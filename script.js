@@ -4445,6 +4445,12 @@ function setActiveNavButton_v1919(id) {
       }
       if (id === 'admin' && onclick.indexOf('requestAdminAccess') >= 0) btn.classList.add('nav-active');
     });
+    const liveLink = document.getElementById('liveCsmLink');
+    if (liveLink) {
+      liveLink.classList.toggle('nav-active', id === 'publicView');
+      if (id === 'publicView') liveLink.setAttribute('aria-current', 'page');
+      else liveLink.removeAttribute('aria-current');
+    }
   } catch(e) {}
 }
 
@@ -6586,4 +6592,4 @@ function refreshTeamHistory_v2029() {
     if (target) target.focus({preventScroll:true});
   });
 })();
-window.CSM_BUILD = 'v20.35-admin-bouton-unique';
+window.CSM_BUILD = 'v20.36-navigation-live-csm';
