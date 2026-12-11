@@ -3065,3 +3065,45 @@ th,
   #teamsAdmin .arrival-label { grid-column:2 / -1; padding-bottom:4px; }
   #teamsAdmin .team-edit-level > input, #teamsAdmin .team-edit-level > select { padding:8px 6px; font-size:14px; }
 }
+
+/* v20.29 : historique par équipe */
+#brackets .team-history-link {
+  display:inline; width:auto; min-width:0; margin:0; padding:2px 0;
+  color:inherit; font:inherit; font-weight:800; line-height:inherit; border:0;
+  border-radius:4px; background:transparent; box-shadow:none; text-align:left;
+  text-decoration:underline; text-decoration-color:#87a9d8; text-underline-offset:3px;
+  overflow-wrap:anywhere; cursor:pointer;
+}
+#brackets .team-history-link:hover { color:#1d4ed8; background:transparent; }
+#brackets .team-history-link:focus-visible { outline:2px solid #1d4ed8; outline-offset:3px; }
+.team-history-hint { color:var(--muted); font-size:12px; margin:6px 0 12px; }
+#teamHistoryDialog { box-sizing:border-box; width:min(660px, calc(100vw - 24px)); max-width:none; max-height:88vh; max-height:88dvh; padding:0; border:0; border-radius:18px; color:#15243b; background:white; box-shadow:0 20px 70px #0005; overflow:hidden; }
+#teamHistoryDialog[open] { display:flex; flex-direction:column; }
+#teamHistoryDialog::backdrop { background:rgba(9,24,51,.65); }
+.team-history-header { display:flex; align-items:center; justify-content:space-between; gap:12px; background:#0b2854; color:white; padding:18px 20px; border-bottom:4px solid #facc15; flex-shrink:0; }
+.team-history-kicker { color:#ffe16a; font-weight:700; font-size:12px; text-transform:uppercase; letter-spacing:.08em; margin:0 0 4px; }
+#teamHistoryTitle { color:white; font-size:clamp(20px,4vw,27px); margin:0; overflow-wrap:anywhere; }
+#teamHistoryDialog .team-history-close { width:42px; height:42px; flex-shrink:0; margin:0; padding:0; background:#ffffff20; border:1px solid #ffffff50; box-shadow:none; font-size:26px; line-height:1; color:white; }
+.team-history-body { padding:16px 20px; overflow:auto; min-height:0; overscroll-behavior:contain; }
+.team-history-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.team-history-stats>div { display:flex; flex-direction:column; align-items:center; padding:10px 4px; background:#f1f5f9; border-radius:10px; }
+.team-history-stats strong { font-size:25px; }
+.team-history-stats span { font-size:12px; }
+.team-history-stats .th-stat-win { color:#166534; background:#e9f8ee; }
+.team-history-stats .th-stat-loss { color:#991b1b; background:#fef0f0; }
+.team-history-note { font-size:12px; color:#526078; margin:12px 0; overflow-wrap:anywhere; }
+.team-history-group h3 { margin:16px 0 7px; color:#0b2854; font-size:15px; border-bottom:2px solid #facc15; padding-bottom:6px; }
+.team-history-match { display:grid; grid-template-columns:minmax(0,1fr) auto 84px; gap:8px; align-items:center; padding:10px 0; border-bottom:1px solid #e5e7eb; }
+.th-opponent { display:flex; flex-direction:column; min-width:0; gap:4px; overflow-wrap:anywhere; }
+.th-opponent small { color:#64748b; font-size:11px; }
+.th-opponent strong { font-size:14px; }
+.th-score { white-space:nowrap; font-size:16px; font-variant-numeric:tabular-nums; }
+.th-result { text-align:center; font-size:11px; font-weight:700; padding:5px 3px; border-radius:6px; background:#f1f5f9; color:#475569; }
+.th-result.th-win { color:#166534; background:#dcfce7; }
+.th-result.th-loss { color:#991b1b; background:#fee2e2; }
+.th-result.th-draw { color:#854d0e; background:#fef3c7; }
+.th-result.th-live { color:#1e40af; background:#dbeafe; }
+.team-history-empty { text-align:center; color:#64748b; padding:16px 0; }
+.team-history-footer { padding:8px 20px 12px; border-top:1px solid #e5e7eb; flex-shrink:0; background:white; }
+#teamHistoryCloseBottom { margin:0; }
+@media(max-width:480px){ .team-history-body { padding:12px; } .team-history-header { padding:14px 12px; } .team-history-match { grid-template-columns:minmax(0,1fr) auto 65px; gap:6px; } .th-opponent strong { font-size:13px; } .th-score { font-size:14px; } .team-history-stats span { font-size:10px; } }

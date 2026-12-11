@@ -6244,7 +6244,7 @@ function renderBrackets() {
   if (!rankDiv || !bracketDiv) return;
 
   const ranking = (typeof globalRanking === 'function') ? globalRanking() : [];
-  const td = (name) => (typeof teamDisplay === 'function') ? teamDisplay(name || 'À définir') : String(name || 'À définir');
+  const td = teamHistoryLink_v2029;
   const esc = (v) => (typeof escapeHtml === 'function') ? escapeHtml(v) : String(v || '');
   const st = (m) => (typeof statusText === 'function') ? statusText(m) : String((m && m.status) || '');
   const sched = (m) => (typeof computedScheduledTime === 'function' && computedScheduledTime(m)) || 'Horaire à définir';
@@ -6259,6 +6259,7 @@ function renderBrackets() {
 
   rankDiv.innerHTML = `<section class="global-ranking-card">
     <div class="ranking-phase-title"><span>Classement tableaux</span><small>Tri : B2 prioritaire, puis B1 en cas d'égalité</small></div>
+    <p class="team-history-hint">Clique sur une équipe pour consulter son historique de matchs.</p>
     <div class="global-top3">${topSeeds}</div>
     <div class="table-scroll"><table class="ranking-table global-ranking-table">
       <tr><th>Rang</th><th>Équipe</th><th>B1</th><th>B2</th></tr>
@@ -6276,6 +6277,7 @@ function renderBrackets() {
       Number(a.id || 0) - Number(b.id || 0)
     );
 
+  refreshTeamHistory_v2029();
   if (!bracketMatches.length) {
     bracketDiv.innerHTML = '<div class="card">Aucun tableau généré pour le moment.</div>';
     return;
@@ -6460,4 +6462,102 @@ function renderBrackets() {
   setInterval(refreshArrivals, 12000);
   window.addEventListener('focus', refreshArrivals);
   window.CSM_BUILD = 'v20.28-pointage-equipes';
+})();
+
+/* v20.29 - Historique par équipe, consultation seule depuis Tableaux. */
+let teamHistoryName_v2029 = null;
+let teamHistoryOrigin_v2029 = null;
+function teamHistoryLink_v2029(name) {
+  const label = name || 'À définir';
+  if (label === 'À définir' || !name || !(teams || []).some(t => String(t.name) === String(name))) return teamDisplay(label);
+  return `<button type="button" class="team-history-link" data-history-team="${escapeHtml(name)}" aria-label="Historique des matchs de ${escapeHtml(name)}" aria-haspopup="dialog">${teamDisplay(name)}</button>`;
+}
+function teamHistoryRows_v2029(name) {
+  // Reprendre les générations B1/B2 retenues par le classement existant.
+  const poolRows = ['Brassage 1','Brassage 2'].flatMap(phase => window.uniquePhaseMatches(phase));
+  const finalRows = (matches || []).filter(m => m && (m.bracket || ['Tableau principal','Consolante','Tableaux'].includes(m.phase)) && m.phase !== 'Archive');
+  const seen = new Set();
+  const phaseRank = m => m.phase === 'Brassage 1' ? 0 : m.phase === 'Brassage 2' ? 1 : 2;
+  return [...poolRows, ...finalRows].filter(m => {
+    if (!m || (m.team_a !== name && m.team_b !== name)) return false;
+    if (m.id != null) { const id = String(m.id); if (seen.has(id)) return false; seen.add(id); }
+    return true;
+  }).sort((a,b) => phaseRank(a) - phaseRank(b) ||
+    (phaseRank(a) === 2 ? roundRank_v2026(a) - roundRank_v2026(b) : 0) ||
+    matchSortTimeMinutes(a) - matchSortTimeMinutes(b) || Number(a.match_order || 0) - Number(b.match_order || 0) || Number(a.id || 0) - Number(b.id || 0));
+}
+function teamHistoryResult_v2029(m, name) {
+  const first = m.team_a === name;
+  const opponent = (first ? m.team_b : m.team_a) || 'À définir';
+  const a = first ? m.score_a : m.score_b;
+  const b = first ? m.score_b : m.score_a;
+  const done = isDoneMatch(m);
+  const live = !done && isLiveMatchStatus(m);
+  const validScore = a != null && b != null && a !== '' && b !== '' && Number.isFinite(Number(a)) && Number.isFinite(Number(b));
+  let result = 'À jouer', type = 'pending';
+  if (done) {
+    if (!validScore) { result = 'Terminé'; type = 'neutral'; }
+    else if (Number(a) > Number(b)) { result = 'Victoire'; type = 'win'; }
+    else if (Number(a) < Number(b)) { result = 'Défaite'; type = 'loss'; }
+    else { result = 'Égalité'; type = 'draw'; }
+  } else if (live) { result = 'En cours'; type = 'live'; }
+  return {opponent, result, type, done, live, score: (done || live) && validScore ? `${a} – ${b}` : '—'};
+}
+function refreshTeamHistory_v2029() {
+  const dialog = document.getElementById('teamHistoryDialog');
+  if (!dialog || !dialog.open || teamHistoryName_v2029 === null) return;
+  const name = teamHistoryName_v2029;
+  document.getElementById('teamHistoryTitle').textContent = name;
+  const rows = teamHistoryRows_v2029(name).map(m => ({m, ...teamHistoryResult_v2029(m,name)}));
+  const count = key => rows.filter(r => r.type === key).length;
+  const groups = new Map();
+  rows.forEach(r => {
+    const title = r.m.phase === 'Brassage 1' || r.m.phase === 'Brassage 2' ? r.m.phase : (r.m.phase === 'Consolante' || r.m.bracket === 'Consolante' ? 'Consolante' : 'Tableau principal');
+    if (!groups.has(title)) groups.set(title, []);
+    groups.get(title).push(r);
+  });
+  const body = document.getElementById('teamHistoryBody');
+  const previousScroll = body.scrollTop;
+  body.innerHTML = `<div class="team-history-stats">
+    <div><strong>${rows.filter(r=>r.done).length}</strong><span>Joués</span></div>
+    <div class="th-stat-win"><strong>${count('win')}</strong><span>Victoires</span></div>
+    <div class="th-stat-loss"><strong>${count('loss')}</strong><span>Défaites</span></div>
+    <div><strong>${count('draw')}</strong><span>Égalités</span></div>
+  </div><p class="team-history-note">Scores affichés du point de vue de ${escapeHtml(name)}. ${count('pending')} à jouer${count('live') ? ` · ${count('live')} en cours` : ''}.</p>` +
+  (rows.length ? [...groups].map(([title,list]) => `<section class="team-history-group"><h3>${escapeHtml(title)}</h3>${list.map(r => {
+    const m = r.m;
+    const meta = [m.round || (m.pool ? `Poule ${m.pool}` : ''), m.court ? `Terrain ${m.court}` : '', computedScheduledTime(m) || m.scheduled_time || ''].filter(Boolean).join(' · ');
+    return `<article class="team-history-match"><div class="th-opponent"><small>${escapeHtml(meta)}</small><strong>vs ${teamDisplay(r.opponent)}</strong></div><strong class="th-score">${escapeHtml(r.score)}</strong><span class="th-result th-${r.type}">${r.result}</span></article>`;
+  }).join('')}</section>`).join('') : '<p class="team-history-empty">Aucun match enregistré pour cette équipe.</p>');
+  body.scrollTop = previousScroll;
+}
+(function initTeamHistory_v2029(){
+  const dialog = document.getElementById('teamHistoryDialog');
+  const brackets = document.getElementById('brackets');
+  if (!dialog || !brackets) return;
+  brackets.addEventListener('click', event => {
+    const button = event.target.closest('[data-history-team]');
+    if (!button) return;
+    teamHistoryOrigin_v2029 = button;
+    teamHistoryName_v2029 = button.dataset.historyTeam;
+    dialog.showModal();
+    refreshTeamHistory_v2029();
+    document.getElementById('teamHistoryBody').scrollTop = 0;
+    document.getElementById('teamHistoryClose').focus();
+  });
+  document.getElementById('teamHistoryClose').addEventListener('click', () => dialog.close());
+  document.getElementById('teamHistoryCloseBottom').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', event => {
+    if (event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+  });
+  dialog.addEventListener('close', () => {
+    const name = teamHistoryName_v2029;
+    const target = teamHistoryOrigin_v2029?.isConnected ? teamHistoryOrigin_v2029 : [...brackets.querySelectorAll('[data-history-team]')].find(b => b.dataset.historyTeam === name);
+    teamHistoryName_v2029 = null;
+    teamHistoryOrigin_v2029 = null;
+    if (target) target.focus({preventScroll:true});
+  });
+  window.CSM_BUILD = 'v20.29-historique-equipes-tableaux';
 })();

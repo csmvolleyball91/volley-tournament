@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_28">
+  <link rel="stylesheet" href="style.css?v=20_29">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -243,10 +243,19 @@
 
   </div>
 
+  <dialog id="teamHistoryDialog" aria-labelledby="teamHistoryTitle">
+    <header class="team-history-header">
+      <div><p class="team-history-kicker">Historique des matchs</p><h2 id="teamHistoryTitle"></h2></div>
+      <button type="button" class="team-history-close" id="teamHistoryClose" aria-label="Fermer l’historique" autofocus>×</button>
+    </header>
+    <div id="teamHistoryBody" class="team-history-body"></div>
+    <footer class="team-history-footer"><button type="button" id="teamHistoryCloseBottom">Fermer</button></footer>
+  </dialog>
+
   <script>
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_28"></script>
+  <script src="script.js?v=20_29"></script>
 </body>
 </html>
