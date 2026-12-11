@@ -3119,3 +3119,6 @@ th,
 .th-result.th-duty { color:#78450a; background:#fde68a; }
 .th-ref-empty { margin:8px 0 0; color:#78530a; font-size:12px; }
 @media(max-width:480px){ .th-ref-duties {padding:9px;} .th-duty-row {grid-template-columns:minmax(0,1fr) 65px; gap:6px;} }
+
+/* v20.32 — Le bouton Historique ne prend aucune place hors mode admin. */
+.nav-grid button[hidden] { display: none !important; }

@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_31">
+  <link rel="stylesheet" href="style.css?v=20_32">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -28,13 +28,12 @@
   </header>
 
   <div class="grid nav-grid">
-    <button onclick="show('teams')">Voir mes matchs</button>
     <button onclick="show('planning')">Planning</button>
     <button onclick="show('standings')">Classements</button>
     <button onclick="show('score')">Saisie terrain</button>
     <button onclick="show('brackets')">Tableaux</button>
     <button onclick="show('publicView')">Écran public</button>
-    <button onclick="show('history')">Historique</button>
+    <button id="historyNav" type="button" hidden onclick="show('history')">Historique</button>
     <button onclick="requestAdminAccess()">Admin</button>
   </div>
 
@@ -56,12 +55,6 @@
   </section>
 
   <div id="startupLoading" class="app-loading">Chargement du tournoi...</div>
-
-  <div id="teams" class="section hidden">
-    <h2>Voir mes matchs</h2>
-    <select id="teamSelect"></select>
-    <div id="teamMatches"></div>
-  </div>
 
   <div id="planning" class="section hidden">
     <h2>Planning</h2>
@@ -256,6 +249,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_31"></script>
+  <script src="script.js?v=20_32"></script>
 </body>
 </html>

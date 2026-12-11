@@ -210,46 +210,52 @@ async function loadData() {
   ensureVisibleSection();
 }
 
+// v20.32 — Navigation publique et historique réservé au mode admin.
+function syncHistoryAccess_v2032() {
+  const nav = document.getElementById('historyNav');
+  if (nav) nav.hidden = !adminUnlocked;
+  if (!adminUnlocked) {
+    const history = document.getElementById('history');
+    const view = document.getElementById('historyView');
+    if (history) history.classList.add('hidden');
+    if (view) view.innerHTML = '';
+  }
+}
+
 function ensureVisibleSection() {
   const loader = document.getElementById('startupLoading');
   if (loader) loader.style.display = 'none';
-  if (!currentSection) {
-    currentSection = 'teams';
-    const first = document.getElementById('teams');
-    if (first) first.classList.remove('hidden');
-    const dash = document.getElementById('homeDashboard');
-    if (dash) dash.classList.remove('hidden');
+  syncHistoryAccess_v2032();
+  if (!currentSection || currentSection === 'teams' || (currentSection === 'history' && !adminUnlocked)) {
+    currentSection = 'planning';
+    document.querySelectorAll('.section').forEach(section => section.classList.add('hidden'));
+    document.getElementById('planning')?.classList.remove('hidden');
+    document.getElementById('homeDashboard')?.classList.remove('hidden');
+    setActiveNavButton_v1919('planning');
   }
 }
 
 function show(id) {
-  document.querySelectorAll('.section').forEach(s => s.classList.add('hidden'));
+  if (id === 'teams') id = 'planning';
+  if (id === 'history' && !adminUnlocked) {
+    syncHistoryAccess_v2032();
+    return;
+  }
   const target = document.getElementById(id);
-  if (target) target.classList.remove('hidden');
+  if (!target || !target.classList.contains('section')) return;
+  document.querySelectorAll('.section').forEach(s => s.classList.add('hidden'));
+  target.classList.remove('hidden');
   const dash = document.getElementById('homeDashboard');
-  if (dash && id === 'teams') dash.classList.remove('hidden');
+  if (dash && id === 'planning') dash.classList.remove('hidden');
   currentSection = id;
+  syncHistoryAccess_v2032();
   renderAll();
   ensureVisibleSection();
-}
-
-function ensureVisibleSection() {
-  const loader = document.getElementById('startupLoading');
-  if (loader) loader.style.display = 'none';
-  if (!currentSection) {
-    currentSection = 'teams';
-    const first = document.getElementById('teams');
-    if (first) first.classList.remove('hidden');
-    const dash = document.getElementById('homeDashboard');
-    if (dash) dash.classList.remove('hidden');
-  }
 }
 
 function renderAll() {
   renderDashboard();
   renderSubtitle();
-  renderTeamSelect();
-  renderTeamMatches();
   renderPlanning();
   renderStandings();
   renderAdmin();
@@ -544,54 +550,16 @@ function statusText(m) {
     : '<span class="warn">À jouer</span>';
 }
 
-function renderTeamSelect() {
-  const sel = document.getElementById('teamSelect');
-  if (!sel) return;
-  const old = sel.value;
-  sel.innerHTML = teams.map(t => `<option>${t.name}</option>`).join('');
-  if (old) sel.value = old;
-  sel.onchange = renderTeamMatches;
-}
-
 function matchSortTimeMinutes(m) {
   const label = computedScheduledTime(m) || m.scheduled_time || '';
   const minutes = minutesFromHHMM(label);
   return minutes === null ? 99999 : minutes;
 }
 
-function renderTeamMatches() {
-  const sel = document.getElementById('teamSelect');
-  const div = document.getElementById('teamMatches');
-  if (!sel || !div || !teams.length) return;
-  const name = sel.value || teams[0].name;
-  const list = matches
-    .filter(m => m.team_a === name || m.team_b === name)
-    .sort((a, b) => {
-      const ta = matchSortTimeMinutes(a);
-      const tb = matchSortTimeMinutes(b);
-      if (ta !== tb) return ta - tb;
-      const ca = Number(a.court || 0);
-      const cb = Number(b.court || 0);
-      if (ca !== cb) return ca - cb;
-      return Number(a.id || 0) - Number(b.id || 0);
-    });
-
-  div.innerHTML = list.map(m => `
-    <div class="card">
-      <b>${computedScheduledTime(m) || '--:--'} — Terrain ${m.court || '-'}</b><br>
-      ${m.phase || '-'} · Poule ${m.pool || '-'}<br>
-      ${m.team_a || 'À définir'} vs ${m.team_b || 'À définir'}<br>
-      Arbitre : <b>${m.referee_team || '-'}</b><br>
-      Score : ${scoreText(m)}<br>
-      ${statusText(m)}
-    </div>
-  `).join('');
-}
-
-
 function renderHistory() {
   const div = document.getElementById('historyView');
   if (!div) return;
+  if (!adminUnlocked) { div.innerHTML = ''; return; }
   const done = matches
     .filter(m => m.status === 'done')
     .sort((a,b) => {
@@ -4469,7 +4437,7 @@ function setActiveNavButton_v1919(id) {
 const show_base_v1919 = show;
 show = function(id) {
   show_base_v1919(id);
-  setActiveNavButton_v1919(id);
+  setActiveNavButton_v1919(currentSection || 'planning');
 };
 
 const requestAdminAccess_base_v1919 = requestAdminAccess;
@@ -4675,7 +4643,7 @@ renderMatchScoreboard = function(m) {
   return html;
 };
 
-setTimeout(function(){ setActiveNavButton_v1919(currentSection || 'teams'); }, 500);
+setTimeout(function(){ setActiveNavButton_v1919(currentSection || 'planning'); }, 500);
 
 /* v19.20 - verrouillage serveur réel + build marker */
 const BUILD_VERSION_V1920 = 'v19.20-lock-server';
@@ -6581,5 +6549,5 @@ function refreshTeamHistory_v2029() {
     originSection = null;
     if (target) target.focus({preventScroll:true});
   });
-  window.CSM_BUILD = 'v20.31-historique-arbitrages';
+  window.CSM_BUILD = 'v20.32-navigation-historique-admin';
 })();
