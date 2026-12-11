@@ -5366,7 +5366,7 @@ function renderPlanning() {
   const phaseEl=document.getElementById('phaseFilter'); const phase=phaseEl?phaseEl.value:'';
   let list=[...matches]; if(court) list=list.filter(m=>String(m.court)===court); if(phase) list=list.filter(m=>m.phase===phase);
   list.sort((a,b)=>computedScheduledTime(a).localeCompare(computedScheduledTime(b)) || Number(a.court)-Number(b.court) || (a.id||0)-(b.id||0));
-  div.innerHTML=`<table><tr><th>Heure</th><th>Terrain</th><th>Phase</th><th>Poule</th><th>Match</th><th>Arbitre</th><th>Score</th><th>Statut</th></tr>${list.map(m=>`<tr><td>${computedScheduledTime(m)}</td><td>T${m.court}</td><td>${m.phase}</td><td>${m.pool||'-'}</td><td>#${m.id} ${teamDisplay(m.team_a)} vs ${teamDisplay(m.team_b)}</td><td>${m.referee_team?teamPlainDisplay(m.referee_team):'-'}</td><td>${scoreText(m)}</td><td>${statusText(m)}</td></tr>`).join('')}</table>`;
+  div.innerHTML=`<table><tr><th>Heure</th><th>Terrain</th><th>Phase</th><th>Poule</th><th>Match</th><th>Arbitre</th><th>Score</th><th>Statut</th></tr>${list.map(m=>`<tr><td>${computedScheduledTime(m)}</td><td>T${m.court}</td><td>${m.phase}</td><td>${m.pool||'-'}</td><td>#${m.id} ${teamHistoryLink_v2029(m.team_a)} vs ${teamHistoryLink_v2029(m.team_b)}</td><td>${m.referee_team?teamHistoryLink_v2029(m.referee_team, true):'-'}</td><td>${scoreText(m)}</td><td>${statusText(m)}</td></tr>`).join('')}</table>`;
 }
 console.log(BUILD_V20);
 
@@ -6576,10 +6576,11 @@ function renderBrackets() {
 /* v20.31 - Historique par équipe et arbitrages depuis Tableaux et Classements. */
 let teamHistoryName_v2029 = null;
 let teamHistoryOrigin_v2029 = null;
-function teamHistoryLink_v2029(name) {
+function teamHistoryLink_v2029(name, plain = false) {
   const label = name || 'À définir';
-  if (label === 'À définir' || !name || !(teams || []).some(t => String(t.name) === String(name))) return teamDisplay(label);
-  return `<button type="button" class="team-history-link" data-history-team="${escapeHtml(name)}" aria-label="Historique des matchs de ${escapeHtml(name)}" aria-haspopup="dialog">${teamDisplay(name)}</button>`;
+  const content = plain ? teamPlainDisplay(label) : teamDisplay(label);
+  if (label === 'À définir' || !name || !(teams || []).some(t => String(t.name) === String(name))) return content;
+  return `<button type="button" class="team-history-link" data-history-team="${escapeHtml(name)}" aria-label="Historique des matchs de ${escapeHtml(name)}" aria-haspopup="dialog">${content}</button>`;
 }
 function teamHistoryRows_v2029(name, asReferee = false) {
   // Reprendre les générations B1/B2 retenues par le classement existant.
@@ -6675,6 +6676,7 @@ function refreshTeamHistory_v2029() {
   }
   brackets.addEventListener('click', openHistory);
   standings.addEventListener('click', openHistory);
+  document.getElementById('planning')?.addEventListener('click', openHistory);
   document.getElementById('favoriteTeamBar')?.addEventListener('click', openHistory);
   document.getElementById('teamHistoryClose').addEventListener('click', () => dialog.close());
   document.getElementById('teamHistoryCloseBottom').addEventListener('click', () => dialog.close());
@@ -6788,4 +6790,4 @@ window.CSM_BUILD = 'v20.38-brassages-deux-points-ecart';
   });
   refresh();
 })();
-window.CSM_BUILD = 'v20.39-equipe-favorite';
+window.CSM_BUILD = 'v20.40-planning-equipes-cliquables';
