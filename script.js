@@ -5037,15 +5037,37 @@ function globalRanking() {
       String(a.name).localeCompare(String(b.name));
   }).map((r,idx)=>({ ...r, rank:idx+1, b2Score:`${Math.round(r.b2WinPct*100)}% · R${fmtRatio(r.b2Ratio)}`, b1Score:`${Math.round(r.b1WinPct*100)}% · R${fmtRatio(r.b1Ratio)}` }));
 }
+// Les équipes d'une génération B2 valide appartiennent chacune à une seule poule.
+// Réutiliser les statistiques et les rangs du moteur global évite deux règles de tri concurrentes.
+function standingsB2PoolRows_v2034(pool, phaseRows, stats, ranks) {
+  const names = new Set();
+  phaseRows.filter(m => m.pool === pool).forEach(m => {
+    if (m.team_a && m.team_a !== 'À définir') names.add(m.team_a);
+    if (m.team_b && m.team_b !== 'À définir') names.add(m.team_b);
+  });
+  return [...names].map(name => [name, Object.prototype.hasOwnProperty.call(stats, name) ? stats[name] : statEmpty()])
+    .sort((a,b) => (ranks.get(a[0]) ?? Infinity) - (ranks.get(b[0]) ?? Infinity) || String(a[0]).localeCompare(String(b[0])));
+}
 function renderStandings() {
   const div = document.getElementById('standingsView'); if (!div) return;
   const phases = [...new Set(matches.map(m => m.phase))].filter(p => String(p).includes('Brassage'));
+  // v20.34 : le B2 affiche exactement la génération et le tri du moteur Tableaux.
+  const b2Rows = phases.includes('Brassage 2') ? window.uniquePhaseMatches('Brassage 2') : [];
+  const b2Stats = phases.includes('Brassage 2') ? aggregatePhaseStats('Brassage 2') : {};
+  const b2Ranks = new Map((phases.includes('Brassage 2') ? globalRanking() : []).map(r => [r.name, r.rank]));
   let html = '';
   phases.forEach(phase => {
-    const pools = [...new Set(matches.filter(m => m.phase === phase).map(m => m.pool))].sort();
-    html += `<div class="ranking-phase"><div class="ranking-phase-title"><span>${phase}</span><small>Classement : % victoires, ratio points marqués/encaissés, puis points marqués</small></div><div class="ranking-grid">`;
+    const isB2 = phase === 'Brassage 2';
+    const phaseRows = isB2 ? b2Rows : matches.filter(m => m.phase === phase);
+    const pools = [...new Set(phaseRows.map(m => m.pool))].sort();
+    const criteria = isB2
+      ? 'Classement : %V B2, ratio B2, %V B1, ratio B1, PM B2, PM B1 (tri identique aux Tableaux ; % et ratios arrondis)'
+      : 'Classement : % victoires, ratio points marqués/encaissés, puis points marqués';
+    html += `<div class="ranking-phase"><div class="ranking-phase-title"><span>${phase}</span><small>${criteria}</small></div><div class="ranking-grid">`;
     pools.forEach(pool => {
-      const statsRows = poolStats(phase, pool);
+      const statsRows = isB2
+        ? standingsB2PoolRows_v2034(pool, b2Rows, b2Stats, b2Ranks)
+        : poolStats(phase, pool);
       const topThree = statsRows.slice(0,3).map(([name,s],i) => `<div class="ranking-podium-item rank-${i+1}"><span class="ranking-medal">${i===0?'🥇':i===1?'🥈':'🥉'}</span><strong>${teamHistoryLink_v2029(name)}</strong><small>${Math.round(s.winPct*100)}% · Ratio ${fmtRatio(s && s.ratio)}</small></div>`).join('');
       const rows = statsRows.map(([name,s],i) => `<tr class="rank-row ${i<3?'rank-highlight':''}"><td><span class="rank-badge">${i+1}</span></td><td class="team-cell"><b>${teamHistoryLink_v2029(name)}</b></td><td class="score-cell">${Math.round(s.winPct*100)}%</td><td>${fmtRatio(s && s.ratio)}</td><td>${s.mj}</td><td>${s.v}</td><td>${s.d}</td><td>${s.pm}</td></tr>`).join('');
       html += `<section class="ranking-card"><div class="ranking-card-head"><h3>Poule ${pool}</h3><span>${statsRows.length} équipes</span></div><div class="ranking-podium">${topThree}</div><div class="table-scroll"><table class="ranking-table"><tr><th>#</th><th>Équipe</th><th>%V</th><th>Ratio</th><th>MJ</th><th>V</th><th>D</th><th>PM</th></tr>${rows}</table></div></section>`;
@@ -6563,5 +6585,5 @@ function refreshTeamHistory_v2029() {
     originSection = null;
     if (target) target.focus({preventScroll:true});
   });
-  window.CSM_BUILD = 'v20.33-deconnexion-admin';
 })();
+window.CSM_BUILD = 'v20.34-classements-b2-coherents';
