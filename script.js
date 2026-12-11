@@ -6464,7 +6464,7 @@ function renderBrackets() {
   window.CSM_BUILD = 'v20.28-pointage-equipes';
 })();
 
-/* v20.30 - Historique par équipe depuis Tableaux et Classements. */
+/* v20.31 - Historique par équipe et arbitrages depuis Tableaux et Classements. */
 let teamHistoryName_v2029 = null;
 let teamHistoryOrigin_v2029 = null;
 function teamHistoryLink_v2029(name) {
@@ -6472,14 +6472,14 @@ function teamHistoryLink_v2029(name) {
   if (label === 'À définir' || !name || !(teams || []).some(t => String(t.name) === String(name))) return teamDisplay(label);
   return `<button type="button" class="team-history-link" data-history-team="${escapeHtml(name)}" aria-label="Historique des matchs de ${escapeHtml(name)}" aria-haspopup="dialog">${teamDisplay(name)}</button>`;
 }
-function teamHistoryRows_v2029(name) {
+function teamHistoryRows_v2029(name, asReferee = false) {
   // Reprendre les générations B1/B2 retenues par le classement existant.
   const poolRows = ['Brassage 1','Brassage 2'].flatMap(phase => window.uniquePhaseMatches(phase));
   const finalRows = (matches || []).filter(m => m && (m.bracket || ['Tableau principal','Consolante','Tableaux'].includes(m.phase)) && m.phase !== 'Archive');
   const seen = new Set();
   const phaseRank = m => m.phase === 'Brassage 1' ? 0 : m.phase === 'Brassage 2' ? 1 : 2;
   return [...poolRows, ...finalRows].filter(m => {
-    if (!m || (m.team_a !== name && m.team_b !== name)) return false;
+    if (!m || (asReferee ? m.referee_team !== name : (m.team_a !== name && m.team_b !== name))) return false;
     if (m.id != null) { const id = String(m.id); if (seen.has(id)) return false; seen.add(id); }
     return true;
   }).sort((a,b) => phaseRank(a) - phaseRank(b) ||
@@ -6503,6 +6503,22 @@ function teamHistoryResult_v2029(m, name) {
   } else if (live) { result = 'En cours'; type = 'live'; }
   return {opponent, result, type, done, live, score: (done || live) && validScore ? `${a} – ${b}` : '—'};
 }
+function teamHistoryRefereeLabel_v2031(m) {
+  return m.referee_team ? escapeHtml(m.referee_team) : (isBracketMatch(m) ? 'Arbitrage libre' : 'À définir');
+}
+function teamHistoryMeta_v2031(m, includePhase = false) {
+  return [includePhase ? (m.phase || m.bracket || '') : '', m.round || (m.pool ? `Poule ${m.pool}` : ''), m.court ? `Terrain ${m.court}` : '', computedScheduledTime(m) || m.scheduled_time || ''].filter(Boolean).join(' · ');
+}
+function teamHistoryRefereeSection_v2031(name) {
+  const assigned = teamHistoryRows_v2029(name, true);
+  const done = assigned.filter(isDoneMatch).length;
+  const remaining = assigned.length - done;
+  const rows = [...assigned].sort((a,b) => Number(isDoneMatch(a)) - Number(isDoneMatch(b)) || Number(isLiveMatchStatus(b)) - Number(isLiveMatchStatus(a)) || matchSortTimeMinutes(a) - matchSortTimeMinutes(b) || Number(a.id || 0) - Number(b.id || 0));
+  return `<section class="th-ref-duties" aria-label="Arbitrages de l’équipe"><div class="th-ref-heading"><h3>⚑ Mes arbitrages</h3><span>${remaining} à assurer · ${done} terminé${done > 1 ? 's' : ''}</span></div>${rows.length ? rows.map(m => {
+    const finished = isDoneMatch(m), live = !finished && isLiveMatchStatus(m);
+    return `<article class="th-duty-row"><div class="th-opponent"><small>${escapeHtml(teamHistoryMeta_v2031(m,true))}</small><strong>${escapeHtml(m.team_a || 'À définir')} vs ${escapeHtml(m.team_b || 'À définir')}</strong></div><span class="th-result th-${finished ? 'neutral' : live ? 'live' : 'duty'}">${finished ? 'Terminé' : live ? 'En cours' : 'À arbitrer'}</span></article>`;
+  }).join('') : '<p class="th-ref-empty">Aucun arbitrage attribué à cette équipe.</p>'}</section>`;
+}
 function refreshTeamHistory_v2029() {
   const dialog = document.getElementById('teamHistoryDialog');
   if (!dialog || !dialog.open || teamHistoryName_v2029 === null) return;
@@ -6524,10 +6540,10 @@ function refreshTeamHistory_v2029() {
     <div class="th-stat-loss"><strong>${count('loss')}</strong><span>Défaites</span></div>
     <div><strong>${count('draw')}</strong><span>Égalités</span></div>
   </div><p class="team-history-note">Scores affichés du point de vue de ${escapeHtml(name)}. ${count('pending')} à jouer${count('live') ? ` · ${count('live')} en cours` : ''}.</p>` +
-  (rows.length ? [...groups].map(([title,list]) => `<section class="team-history-group"><h3>${escapeHtml(title)}</h3>${list.map(r => {
+  teamHistoryRefereeSection_v2031(name) + (rows.length ? [...groups].map(([title,list]) => `<section class="team-history-group"><h3>${escapeHtml(title)}</h3>${list.map(r => {
     const m = r.m;
-    const meta = [m.round || (m.pool ? `Poule ${m.pool}` : ''), m.court ? `Terrain ${m.court}` : '', computedScheduledTime(m) || m.scheduled_time || ''].filter(Boolean).join(' · ');
-    return `<article class="team-history-match"><div class="th-opponent"><small>${escapeHtml(meta)}</small><strong>vs ${teamDisplay(r.opponent)}</strong></div><strong class="th-score">${escapeHtml(r.score)}</strong><span class="th-result th-${r.type}">${r.result}</span></article>`;
+    const meta = teamHistoryMeta_v2031(m);
+    return `<article class="team-history-match"><div class="th-opponent"><small>${escapeHtml(meta)}</small><strong>vs ${teamDisplay(r.opponent)}</strong><span class="th-match-ref">⚑ Arbitre : <b>${teamHistoryRefereeLabel_v2031(m)}</b></span></div><strong class="th-score">${escapeHtml(r.score)}</strong><span class="th-result th-${r.type}">${r.result}</span></article>`;
   }).join('')}</section>`).join('') : '<p class="team-history-empty">Aucun match enregistré pour cette équipe.</p>');
   body.scrollTop = previousScroll;
 }
@@ -6565,5 +6581,5 @@ function refreshTeamHistory_v2029() {
     originSection = null;
     if (target) target.focus({preventScroll:true});
   });
-  window.CSM_BUILD = 'v20.30-historique-equipes-classements-tableaux';
+  window.CSM_BUILD = 'v20.31-historique-arbitrages';
 })();
