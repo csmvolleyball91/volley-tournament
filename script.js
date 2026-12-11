@@ -1209,7 +1209,7 @@ function updateForfeitWinnerOptions() {
     <option value="b">${m.team_b}</option>
   `;
   const winInput = document.getElementById('forfeitWinnerScore');
-  if (winInput) winInput.value = isPointsBrassage_v2037(m) ? brassageTarget_v2037() : 15;
+  if (winInput) winInput.value = isPointsBrassage_v2037(m) ? Math.max(brassageTarget_v2037(), brassageWinByTwo_v2038() ? 2 : 1) : 15;
 }
 
 async function adminApplyForfeit() {
@@ -1231,7 +1231,7 @@ async function adminApplyForfeit() {
     return;
   }
 
-  if (isPointsBrassage_v2037(m)) { const error = pointsFinalError_v2037(winnerScore,loserScore); if (error || winnerScore <= loserScore) { alert(error || 'Le vainqueur doit atteindre le plafond.'); return; } }
+  if (isPointsBrassage_v2037(m)) { const error = pointsFinalError_v2037(winnerScore,loserScore); if (error || winnerScore <= loserScore) { alert(error || 'Le score du vainqueur doit être supérieur à celui du perdant.'); return; } }
   const scoreA = winnerSide === 'a' ? winnerScore : loserScore;
   const scoreB = winnerSide === 'b' ? winnerScore : loserScore;
   const winner = winnerSide === 'a' ? m.team_a : m.team_b;
@@ -1662,8 +1662,10 @@ async function regenerateBrassage1() {
 
 
 function randomMatchScore() {
-  const winnerScore = brassageMode_v2037() === 'points' ? brassageTarget_v2037() : 15;
-  const loserScore = brassageMode_v2037() === 'points' ? Math.floor(Math.random() * winnerScore) : 6 + Math.floor(Math.random() * 8);
+  const target = brassageMode_v2037() === 'points' ? brassageTarget_v2037() : 15;
+  const advantage = brassageMode_v2037() === 'points' && brassageWinByTwo_v2038();
+  const loserScore = brassageMode_v2037() === 'points' ? Math.floor(Math.random() * (target + (advantage ? 5 : 0))) : 6 + Math.floor(Math.random() * 8);
+  const winnerScore = advantage ? Math.max(target, loserScore + 2) : target;
   if (Math.random() < 0.5) return { score_a: winnerScore, score_b: loserScore };
   return { score_a: loserScore, score_b: winnerScore };
 }
@@ -2346,7 +2348,7 @@ async function adminForfeitPromptFlow() {
   const winnerRaw = prompt(`Vainqueur ?\n1. ${m.team_a}\n2. ${m.team_b}`);
   if (winnerRaw === null) return;
   const winnerSide = String(winnerRaw).trim() === '2' ? 'b' : 'a';
-  const defaultScore = isPointsBrassage_v2037(m) ? `${brassageTarget_v2037()}-0` : '15-0';
+  const defaultScore = isPointsBrassage_v2037(m) ? `${Math.max(brassageTarget_v2037(), brassageWinByTwo_v2038() ? 2 : 1)}-0` : '15-0';
   const scoreRaw = prompt('Score à appliquer ?\nExemple : '+defaultScore, defaultScore);
   if (scoreRaw === null) return;
   const mm = String(scoreRaw).trim().match(/^(\d+)\s*[-:]\s*(\d+)$/);
@@ -2360,7 +2362,7 @@ async function adminForfeitPromptFlow() {
     alert('Score invalide : il faut un vainqueur.');
     return;
   }
-  if (isPointsBrassage_v2037(m)) { const error = pointsFinalError_v2037(winScore,loseScore); if (error || winScore <= loseScore) { alert(error || 'Le vainqueur doit atteindre le plafond.'); return; } }
+  if (isPointsBrassage_v2037(m)) { const error = pointsFinalError_v2037(winScore,loseScore); if (error || winScore <= loseScore) { alert(error || 'Le score du vainqueur doit être supérieur à celui du perdant.'); return; } }
   const scoreA = winnerSide === 'a' ? winScore : loseScore;
   const scoreB = winnerSide === 'b' ? winScore : loseScore;
   const winner = winnerSide === 'a' ? m.team_a : m.team_b;
@@ -3079,7 +3081,7 @@ changePoint = async function(id, side, delta) {
     if (!isLiveMatchStatus(m) || !canEditMatch(m) || pointWrites_v2037.has(key)) return;
     if (!['a','b'].includes(side) || ![-1,1].includes(delta)) return;
     const a = Number(m.score_a || 0), b = Number(m.score_b || 0);
-    if (delta > 0 && Math.max(a,b) >= brassageTarget_v2037()) return;
+    if (delta > 0 && pointsReached_v2038(a,b)) return;
     if (delta < 0 && (side === 'a' ? a : b) <= 0) return;
     pointWrites_v2037.add(key);
     try { await changePointBase_v173s(m.id, side, delta); }
@@ -4503,9 +4505,23 @@ function isPointsBrassage_v2037(m) {
 function isTimedScoreMatch_v1919(m) {
   return isBrassageMatch_v2037(m) && !isPointsBrassage_v2037(m);
 }
+function brassageWinByTwo_v2038() {
+  return settings?.brassage_win_by_two === true;
+}
+function pointsReached_v2038(a,b) {
+  const target = brassageTarget_v2037();
+  return Math.max(a,b) >= target && (!brassageWinByTwo_v2038() || Math.abs(a-b) >= 2);
+}
 function pointsFinalError_v2037(a,b) {
   const target = brassageTarget_v2037();
-  if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0 || Math.max(a,b) !== target || a === b) {
+  const high = Math.max(a,b), low = Math.min(a,b);
+  const validNumbers = Number.isSafeInteger(a) && Number.isSafeInteger(b) && a >= 0 && b >= 0;
+  if (brassageWinByTwo_v2038()) {
+    // Un set s'arrête dès le premier score gagnant : pas de plafond après égalité.
+    if (!validNumbers || high !== Math.max(target, low + 2)) {
+      return `Match en ${target} points avec 2 points d’écart : le vainqueur doit atteindre ${target} et avoir 2 points d’avance au minimum. En cas d’égalité proche du but, le jeu continue jusqu’à 2 points d’écart.`;
+    }
+  } else if (!validNumbers || high !== target || a === b) {
     return `Match en ${target} points : un seul score doit atteindre exactement ${target}, l’autre doit être inférieur.`;
   }
   return '';
@@ -4696,8 +4712,10 @@ function renderBrassagePointScoreboard_v2037(m) {
   const locked = !canEditMatch(m) || isDoneMatch(m);
   const target = brassageTarget_v2037();
   const a = Number(m.score_a || 0), b = Number(m.score_b || 0);
-  const reached = Math.max(a,b) >= target;
+  const advantage = brassageWinByTwo_v2038();
+  const reached = pointsReached_v2038(a,b);
   const canFinish = !pointsFinalError_v2037(a,b);
+  const status = canFinish ? 'Score final à valider' : reached ? 'Corriger le score' : advantage && Math.min(a,b) >= target-1 ? '2 points d’écart nécessaires' : 'Premier à '+target+' points';
   return `<div class="scoreboard-full scoreboard-polish-k scoreboard-tableau-nochrono scoreboard-v1919">
     ${['a','b'].map(side => {
       const score = side === 'a' ? a : b;
@@ -4709,8 +4727,8 @@ function renderBrassagePointScoreboard_v2037(m) {
       </div>`;
     }).join('<div class="center-controls center-controls-k center-controls-nochrono">'+
       `<div class="mini-meta">T${m.court || '-'} · ${escapeHtml(m.phase)}</div>
-       <div class="mini-meta mini-meta-rule">Match en ${target} points</div>
-       <div class="mini-meta" role="status">${canFinish ? 'Score final à valider' : reached ? 'Corriger le score' : 'Premier à '+target+' points'}</div>
+       <div class="mini-meta mini-meta-rule">Match en ${target} points${advantage ? ' · 2 pts d’écart' : ''}</div>
+       <div class="mini-meta" role="status">${status}</div>
        ${locked ? lockedMatchHtml(m) : `<button class="danger finish-btn finish-btn-k" ${canFinish ? `onclick="finishMatch(${m.id})"` : 'disabled'}>Terminer le match</button>`}
        </div>`)}</div>`;
 }
@@ -5307,9 +5325,10 @@ async function saveSettings() {
   const cfgTeams = document.getElementById('cfgTeams'); if (cfgTeams) payload.teams_count = Number(cfgTeams.value);
   const mode = document.getElementById('cfgBrassageMode').value;
   const target = Number(document.getElementById('cfgBrassageTarget').value);
-  if (!['time','points'].includes(mode) || !Number.isInteger(target) || target < 1 || target > 99) { alert('Choisis un plafond entier de 1 à 99 points.'); return; }
+  const advantage = document.getElementById('cfgBrassageWinByTwo').checked;
+  if (!['time','points'].includes(mode) || !Number.isInteger(target) || target < 1 || target > 99) { alert('Choisis un nombre de points entier de 1 à 99.'); return; }
   if (!Number.isInteger(payload.match_duration) || payload.match_duration < 1) { alert('La durée de match ou de créneau doit être un nombre positif de minutes.'); return; }
-  const changesFormat = mode !== brassageMode_v2037() || (mode === 'points' && target !== brassageTarget_v2037());
+  const changesFormat = mode !== brassageMode_v2037() || (mode === 'points' && (target !== brassageTarget_v2037() || advantage !== brassageWinByTwo_v2038()));
   if (changesFormat) {
     // Check the actual server state before changing shared playing rules.
     const fresh = await client.from('matches').select('phase,status,score_a,score_b').in('phase',['Brassage 1','Brassage 2']);
@@ -5320,6 +5339,7 @@ async function saveSettings() {
   }
   payload.brassage_mode = mode;
   payload.brassage_target_points = target;
+  payload.brassage_win_by_two = advantage;
   const { error } = await client.from('settings').update(payload).eq('id', 1);
   document.getElementById('adminMsg').innerText = error ? error.message : 'Configuration sauvegardée ✅'; await loadData();
 }
@@ -6678,9 +6698,13 @@ function refreshBrassageConfig_v2037() {
   if (!mode || !target) return;
   const points = mode.value === 'points';
   target.disabled = !points;
+  const advantage = document.getElementById('cfgBrassageWinByTwo');
+  advantage.disabled = !points;
+  document.getElementById('cfgBrassageWinByTwoRow').hidden = !points;
+  document.getElementById('cfgBrassageTargetLabel').textContent = points && advantage.checked ? 'Points à atteindre' : 'Points maximum';
   document.getElementById('cfgDurationLabel').textContent = points ? 'Durée estimée par match (min)' : 'Durée match brassage (min)';
   document.getElementById('cfgBrassageHelp').textContent = points
-    ? 'Premier au plafond, sans 2 points d’écart. Horaires indicatifs : durée estimée + pause habituelle.'
+    ? (advantage.checked ? 'Deux points d’écart obligatoires : le score peut dépasser le nombre de points à atteindre, sans plafond.' : 'Premier au plafond, sans 2 points d’écart.') + ' Horaires indicatifs : durée estimée + pause habituelle.'
     : 'Matchs chronométrés comme auparavant.';
 }
 const renderAdminBefore_v2037 = renderAdmin;
@@ -6689,6 +6713,7 @@ window.renderAdmin = renderAdmin = function() {
   if (!settings) return;
   document.getElementById('cfgBrassageMode').value = brassageMode_v2037();
   document.getElementById('cfgBrassageTarget').value = brassageTarget_v2037();
+  document.getElementById('cfgBrassageWinByTwo').checked = brassageWinByTwo_v2038();
   refreshBrassageConfig_v2037();
 };
 const renderPlanningBefore_v2037 = renderPlanning;
@@ -6697,7 +6722,7 @@ renderPlanning = function() {
   const notice = document.getElementById('brassagePlanningNotice');
   if (notice) {
     notice.hidden = brassageMode_v2037() !== 'points';
-    notice.textContent = `Brassages en ${brassageTarget_v2037()} points — horaires prévisionnels, selon la durée réelle des matchs.`;
+    notice.textContent = `Brassages en ${brassageTarget_v2037()} points${brassageWinByTwo_v2038() ? ' avec 2 points d’écart' : ''} — horaires prévisionnels, selon la durée réelle des matchs.`;
   }
 };
-window.CSM_BUILD = 'v20.37-brassages-temps-ou-points';
+window.CSM_BUILD = 'v20.38-brassages-deux-points-ecart';

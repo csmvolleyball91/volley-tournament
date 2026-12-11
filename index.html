@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_37">
+  <link rel="stylesheet" href="style.css?v=20_38">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -30,8 +30,8 @@
   <div class="grid nav-grid">
     <button onclick="show('planning')">Planning</button>
     <button onclick="show('standings')">Classement brassages</button>
-    <button onclick="show('score')">Saisie terrain</button>
     <button onclick="show('brackets')">Classements tableaux</button>
+    <button onclick="show('score')">Saisie terrain</button>
     <button id="historyNav" type="button" hidden onclick="show('history')">Historique</button>
     <button id="adminNav" type="button" onclick="adminUnlocked ? quitAdmin_v2033() : requestAdminAccess()">Admin</button>
   </div>
@@ -160,7 +160,8 @@
           <div class="admin-form-grid">
             <label><span>Départ tournoi</span><input id="cfgStart" type="time" /></label>
             <label><span>Format des deux brassages</span><select id="cfgBrassageMode" onchange="refreshBrassageConfig_v2037()"><option value="time">Au temps</option><option value="points">Aux points</option></select></label>
-            <label><span>Points maximum</span><input id="cfgBrassageTarget" type="number" min="1" max="99" step="1" value="15" disabled /></label>
+            <label><span id="cfgBrassageTargetLabel">Points maximum</span><input id="cfgBrassageTarget" type="number" min="1" max="99" step="1" value="15" disabled /></label>
+            <label id="cfgBrassageWinByTwoRow" class="brassage-win-by-two" hidden><span>2 points d’écart</span><span class="brassage-checkbox-line"><input id="cfgBrassageWinByTwo" type="checkbox" onchange="refreshBrassageConfig_v2037()" disabled /> <span>Exiger 2 points d’écart pour gagner</span></span></label>
             <label><span id="cfgDurationLabel">Durée match brassage (min)</span><input id="cfgDuration" type="number" min="1" step="1" /></label>
             <label><span>Pause entre matchs (min)</span><input id="cfgBreak" type="number" /></label>
             <label><span>Pause entre brassage 1 et 2 (min)</span><input id="cfgRoundBreak" type="number" /></label>
@@ -252,6 +253,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_37"></script>
+  <script src="script.js?v=20_38"></script>
 </body>
 </html>

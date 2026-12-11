@@ -3140,3 +3140,9 @@ th,
   .club-hero h1 { font-size:15px; margin:0; }
   #liveCsmLink { padding:7px 10px; font-size:11px; }
 }
+
+/* v20.38 — Option d'écart de points, visible uniquement en mode points. */
+.admin-form-grid .brassage-win-by-two[hidden] { display:none !important; }
+.admin-form-grid .brassage-checkbox-line { display:flex; align-items:center; gap:9px; min-height:46px; padding:4px 0; }
+.admin-form-grid .brassage-checkbox-line input[type="checkbox"] { width:21px; height:21px; flex:0 0 21px; margin:0; padding:0; accent-color:var(--club-blue); cursor:pointer; }
+.admin-form-grid .brassage-checkbox-line span { margin:0; text-transform:none; letter-spacing:0; font-size:14px; font-weight:700; }
