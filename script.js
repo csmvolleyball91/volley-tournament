@@ -6731,6 +6731,93 @@ renderPlanning = function() {
 window.CSM_BUILD = 'v20.38-brassages-deux-points-ecart';
 
 
+/* v20.41 — Programme de l’équipe favorite, lecture seule. */
+function favoriteUpcomingRows_v2041() {
+  const pools = ['Brassage 1', 'Brassage 2'].flatMap(p => window.uniquePhaseMatches(p));
+  const finals = (matches || []).filter(m => m && (m.bracket || ['Tableau principal','Consolante','Tableaux'].includes(m.phase)));
+  return [...pools, ...finals].filter(m => m && m.phase !== 'Archive' && !isDoneMatch(m) && m.team_a && m.team_b && m.team_a !== 'À définir' && m.team_b !== 'À définir');
+}
+function favoriteUpcomingTime_v2041(m) {
+  const label = computedScheduledTime(m) || m.scheduled_time || '';
+  const match = String(label).match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (!match || Number(match[2]) > 59 || Number(match[1]) > 47) return null;
+  let minutes = Number(match[1]) * 60 + Number(match[2]);
+  const start = minutesFromHHMM(settings?.start_time);
+  // Les tournois nocturnes peuvent passer minuit ; conserver l’ordre après minuit.
+  if (start != null && start >= 18 * 60 && minutes < 6 * 60) minutes += 1440;
+  return minutes;
+}
+function favoriteUpcomingNow_v2041(now, planned) {
+  let minutes = now.getHours() * 60 + now.getMinutes();
+  const start = minutesFromHHMM(settings?.start_time);
+  if (start != null && start >= 18 * 60 && minutes < 6 * 60 && planned >= 18 * 60) minutes += 1440;
+  return minutes;
+}
+function favoriteUpcomingPick_v2041(name, asReferee) {
+  return teamHistoryRows_v2029(name, asReferee).filter(m => !isDoneMatch(m) && m.team_a && m.team_b && m.team_a !== 'À définir' && m.team_b !== 'À définir')
+    .sort((a,b) => {
+      const phaseRank = m => m.phase === 'Brassage 1' ? 0 : m.phase === 'Brassage 2' ? 1 : 2;
+      return Number(isLiveMatchStatus(b)) - Number(isLiveMatchStatus(a)) || phaseRank(a) - phaseRank(b) ||
+        (phaseRank(a) === 2 ? roundRank_v2026(a) - roundRank_v2026(b) : 0) ||
+        (favoriteUpcomingTime_v2041(a) ?? Infinity) - (favoriteUpcomingTime_v2041(b) ?? Infinity) ||
+        Number(a.match_order || 0) - Number(b.match_order || 0) || Number(a.id || 0) - Number(b.id || 0);
+    })[0] || null;
+}
+function favoriteUpcomingState_v2041(m, rows, now) {
+  if (isLiveMatchStatus(m)) return {kind:'live', text:'En cours'};
+  const planned = favoriteUpcomingTime_v2041(m);
+  const occupied = m.court && rows.some(x => String(x.id) !== String(m.id) && Number(x.court) === Number(m.court) && isLiveMatchStatus(x));
+  if (planned == null) return {kind:'neutral', text: occupied ? 'Terrain occupé · horaire à confirmer' : 'Horaire à confirmer'};
+  const delta = planned - favoriteUpcomingNow_v2041(now, planned);
+  if (occupied && delta <= 5) return {kind:'soon', text:'Terrain occupé · attendre l’appel'};
+  // La configuration ne contient pas de date de tournoi. Ne pas annoncer un appel réel à partir de l’heure seule.
+  if (delta <= 0) return {kind:'late', text:'Horaire prévu atteint ou dépassé'};
+  if (delta <= 5) return {kind:'soon', text:`Dans ${delta} min (prévu)`};
+  return {kind:'neutral', text: delta >= 60 ? `Dans ${Math.floor(delta/60)} h ${String(delta%60).padStart(2,'0')} (prévu)` : `Dans ${delta} min (prévu)`};
+}
+function favoriteUpcomingCard_v2041(name, m, rows, now, referee) {
+  const heading = referee ? '⚑ Prochain arbitrage' : '🏐 Prochain match';
+  if (!m) return `<article class="favorite-upcoming-card"><h3>${heading}</h3><p class="favorite-upcoming-empty">${referee ? 'Aucun arbitrage restant attribué' : 'Aucun match restant programmé'}</p><small>Les prochaines phases apparaîtront après génération.</small></article>`;
+  const live = isLiveMatchStatus(m);
+  const planned = favoriteUpcomingTime_v2041(m);
+  const time = planned == null ? 'À confirmer' : timeFromMinutesOfDay(planned);
+  const state = favoriteUpcomingState_v2041(m, rows, now);
+  const opponent = referee ? `${m.team_a} – ${m.team_b}` : `vs ${m.team_a === name ? m.team_b : m.team_a}`;
+  const score = live ? (referee ? (m.score_a != null && m.score_b != null ? `${m.score_a} – ${m.score_b}` : '—') : teamHistoryResult_v2029(m,name).score) : '';
+  return `<article class="favorite-upcoming-card is-${state.kind}"><h3>${live ? (referee ? '⚑ Arbitrage en cours' : '🏐 Match en cours') : heading}</h3><div class="favorite-upcoming-time">${escapeHtml(live ? (score === '—' ? 'En cours' : score) : time)} <span>${escapeHtml(m.court ? 'Terrain ' + m.court : 'Terrain à définir')}</span></div><strong class="favorite-upcoming-opponent">${escapeHtml(opponent)}</strong><small>${escapeHtml([m.phase, m.round || (m.pool ? 'Poule ' + m.pool : '')].filter(Boolean).join(' · '))}</small><div class="favorite-upcoming-state">${escapeHtml(state.text)}</div></article>`;
+}
+let favoriteUpcomingName_v2041 = null;
+function refreshFavoriteUpcoming_v2041(name) {
+  favoriteUpcomingName_v2041 = name;
+  const panel = document.getElementById('favoriteUpcoming');
+  const cards = document.getElementById('favoriteUpcomingCards');
+  if (!panel || !cards) return;
+  panel.hidden = !name || currentSection === 'publicView';
+  if (panel.hidden) { if (cards.innerHTML) cards.innerHTML = ''; return; }
+  const rows = favoriteUpcomingRows_v2041();
+  const now = new Date();
+  const html = [false,true].map(ref => favoriteUpcomingCard_v2041(name, favoriteUpcomingPick_v2041(name,ref), rows, now, ref)).join('');
+  if (cards.innerHTML !== html) cards.innerHTML = html;
+}
+(function initFavoriteUpcoming_v2041(){
+  const toggle = document.getElementById('favoriteUpcomingToggle');
+  const body = document.getElementById('favoriteUpcomingBody');
+  if (!toggle || !body) return;
+  const key = 'csm_favorite_program_collapsed_v1';
+  function setCollapsed(collapsed) {
+    body.hidden = collapsed;
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    toggle.innerHTML = `Mon programme <span aria-hidden="true">${collapsed ? '▸' : '▾'}</span>`;
+  }
+  try { setCollapsed(localStorage.getItem(key) === '1'); } catch(e) { setCollapsed(false); }
+  toggle.addEventListener('click', () => {
+    setCollapsed(!body.hidden);
+    try { localStorage.setItem(key, body.hidden ? '1' : '0'); } catch(e) {}
+  });
+  // Actualise les indications horaires sans recharger les données ni toucher aux formulaires Admin.
+  setInterval(() => { if (favoriteUpcomingName_v2041 && !body.hidden) refreshFavoriteUpcoming_v2041(favoriteUpcomingName_v2041); }, 15000);
+})();
+
 /* v20.39 — Équipe favorite locale, raccourci vers la popup existante. */
 (function initFavoriteTeam_v2039() {
   const select = document.getElementById('favoriteTeamSelect');
@@ -6770,6 +6857,7 @@ window.CSM_BUILD = 'v20.38-brassages-deux-points-ecart';
       (favorite && !chosen && list.length ? 'Équipe non retrouvée : choisis à nouveau ton équipe.' : '');
     status.textContent = message;
     status.hidden = !message;
+    refreshFavoriteUpcoming_v2041(chosen ? chosen.name : null);
   }
   select.addEventListener('change', () => {
     const chosen = availableTeams().find(t => String(t.id) === select.value);
@@ -6790,4 +6878,4 @@ window.CSM_BUILD = 'v20.38-brassages-deux-points-ecart';
   });
   refresh();
 })();
-window.CSM_BUILD = 'v20.40-planning-equipes-cliquables';
+window.CSM_BUILD = 'v20.41-programme-equipe-favorite';

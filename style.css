@@ -3169,3 +3169,32 @@ th,
   .favorite-team-bar label { flex-basis:100%; }
   #favoriteTeamSelect { font-size:16px; }
 }
+
+/* v20.41 — Programme de l’équipe favorite. */
+.favorite-upcoming { flex:1 0 100%; min-width:0; color:#fff; }
+.favorite-upcoming[hidden], .favorite-upcoming-body[hidden] { display:none !important; }
+#favoriteUpcomingToggle { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:32px; padding:5px 8px; margin:0; font-size:12px; font-weight:800; border:0; border-top:1px solid #ffffff50; border-radius:0; background:transparent; color:#fff; box-shadow:none; text-align:left; }
+#favoriteUpcomingToggle:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+.favorite-upcoming-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; }
+.favorite-upcoming-card { display:flex; flex-direction:column; gap:4px; background:#fff; color:#0b2854; border:2px solid transparent; border-radius:9px; min-width:0; padding:9px 10px; }
+.favorite-upcoming-card h3 { font-size:11px; text-transform:uppercase; letter-spacing:.03em; margin:0; color:#1254a1; line-height:1.2; }
+.favorite-upcoming-card:nth-child(2) h3 { color:#865a00; }
+.favorite-upcoming-time { font-size:20px; font-weight:900; line-height:1.15; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.favorite-upcoming-time span { display:block; font-size:12px; font-weight:800; margin-top:3px; }
+.favorite-upcoming-opponent { font-size:13px; overflow-wrap:anywhere; line-height:1.25; }
+.favorite-upcoming-card small { font-size:11px; line-height:1.2; color:#475569; }
+.favorite-upcoming-state { font-size:11px; font-weight:800; color:#475569; margin-top:auto; }
+.favorite-upcoming-card.is-soon { border-color:#d97706; background:#fff7e6; }
+.favorite-upcoming-card.is-soon .favorite-upcoming-state { color:#92400e; }
+.favorite-upcoming-card.is-late { border-color:#b91c1c; background:#fff1f2; }
+.favorite-upcoming-card.is-late .favorite-upcoming-state { color:#991b1b; }
+.favorite-upcoming-card.is-live { border-color:#15803d; background:#ecfdf5; }
+.favorite-upcoming-card.is-live .favorite-upcoming-state { color:#166534; }
+.favorite-upcoming-empty { margin:2px 0; font-size:13px; font-weight:700; }
+.favorite-upcoming-note { font-size:10px; line-height:1.3; color:#fff; margin:4px 0 0; }
+@media(max-width:430px) {
+  .favorite-upcoming-card { padding:7px; gap:3px; }
+  .favorite-upcoming-time { font-size:18px; }
+  .favorite-upcoming-opponent { font-size:12px; }
+  .favorite-upcoming-card h3 { font-size:10px; }
+}

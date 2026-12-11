@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_40">
+  <link rel="stylesheet" href="style.css?v=20_41">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -32,6 +32,13 @@
         <button type="button" id="favoriteTeamOpen" disabled aria-haspopup="dialog" aria-label="Ouvrir l’historique de mon équipe favorite" title="Ouvrir mes matchs et arbitrages"><span aria-hidden="true">★</span> <span>Mes matchs</span></button>
       </div>
       <span id="favoriteTeamStatus" role="status" hidden></span>
+      <section id="favoriteUpcoming" class="favorite-upcoming" aria-label="Programme de mon équipe" hidden>
+        <button type="button" id="favoriteUpcomingToggle" aria-controls="favoriteUpcomingBody" aria-expanded="true">Mon programme <span aria-hidden="true">▾</span></button>
+        <div id="favoriteUpcomingBody" class="favorite-upcoming-body">
+          <div id="favoriteUpcomingCards" class="favorite-upcoming-cards"></div>
+          <p class="favorite-upcoming-note">Horaires prévisionnels · compte à rebours pour le jour du tournoi · suivre les appels terrain.</p>
+        </div>
+      </section>
     </div>
   </header>
 
@@ -262,6 +269,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_40"></script>
+  <script src="script.js?v=20_41"></script>
 </body>
 </html>
