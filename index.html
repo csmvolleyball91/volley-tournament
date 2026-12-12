@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_58">
+  <link rel="stylesheet" href="style.css?v=20_59">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -239,9 +239,13 @@
           <div class="admin-form-grid">
             <label><span>Départ tournoi</span><input id="cfgStart" type="time" /></label>
             <label><span>Pause entre brassage 1 et 2 (min)</span><input id="cfgRoundBreak" type="number" /></label>
-            <label><span>Nombre de terrains</span><input id="cfgCourts" type="number" /></label>
-            <label><span>Nombre d'équipes</span><input id="cfgTeams" type="number" min="18" max="30" /></label>
+            <label><span>Nombre de terrains</span><input id="cfgCourts" type="number" min="1" max="12" step="1" oninput="refreshFormat_v2059()" /></label>
+            <label><span>Nombre d'équipes</span><input id="cfgTeams" type="number" min="8" max="40" step="1" oninput="refreshFormat_v2059()" /></label>
+            <label><span>Nombre de poules (vide = auto)</span><input id="cfgPoolCount" type="number" min="1" max="12" step="1" placeholder="Auto" oninput="refreshFormat_v2059()" /></label>
+            <label><span>Tableau principal (vide = auto)</span><input id="cfgMainCount" type="number" min="2" max="38" step="1" placeholder="Auto" oninput="refreshFormat_v2059()" /></label>
+            <label><span>Consolante</span><span class="brassage-checkbox-line"><input id="cfgConsolante" type="checkbox" checked onchange="refreshFormat_v2059()" /> Activer la consolante</span></label>
           </div>
+          <p id="formatPreview2059" class="small" aria-live="polite"></p>
           <div class="brassage-config-pair">
             <fieldset class="brassage-config-card"><legend>Brassage 1</legend><div class="admin-form-grid">
             <label><span>Format</span><select id="cfgBrassageMode" onchange="refreshBrassageConfig_v2037()"><option value="time">Au temps</option><option value="points">Aux points</option></select></label>
@@ -260,7 +264,7 @@
           </div>
           <fieldset class="brassage-config-card" style="margin-bottom:16px"><legend>Phases finales</legend>
             <div class="admin-form-grid bracket-round-grid">
-              <label><span>Barrage (consolante) (pts)</span><input id="cfgBracketBarrage" type="number" min="1" max="99" step="1" value="25" /></label>
+              <label><span>Barrage (pts)</span><input id="cfgBracketBarrage" type="number" min="1" max="99" step="1" value="25" /></label>
               <label><span>Huitièmes de finale (pts)</span><input id="cfgBracketEighth" type="number" min="1" max="99" step="1" value="25" /></label>
               <label><span>Quarts de finale (pts)</span><input id="cfgBracketQuarter" type="number" min="1" max="99" step="1" value="25" /></label>
               <label><span>Demi-finales (pts)</span><input id="cfgBracketSemi" type="number" min="1" max="99" step="1" value="25" /></label>
@@ -381,6 +385,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_58"></script>
+  <script src="script.js?v=20_59"></script>
 </body>
 </html>

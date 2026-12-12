@@ -271,6 +271,7 @@ function show(id) {
 function renderAll() {
   renderDashboard();
   renderSubtitle();
+  updateCourtFilter_v2059();
   renderPlanning();
   renderStandings();
   renderAdmin();
@@ -820,7 +821,7 @@ function renderScoreSection() {
       : '<div class="card">Sélectionne un match à lancer ci-dessous.</div>';
   }
 
-  const todo = nextPlayableMatches(6);
+  const todo = nextPlayableMatches(Math.max(6,Number(settings?.courts_count)||6));
   if (!todo.length) {
     listDiv.innerHTML = '<div class="card">Aucun match à jouer pour le moment.</div>';
     return;
@@ -5102,16 +5103,30 @@ async function ensureConfiguredTeamsInDb(){
   teams = ref.data || [];
   return activeTeams();
 }
-function poolSizesForCount(count, poolCount){
-  poolCount = poolCount || Number(settings && settings.courts_count) || 6;
-  const sizes = Array(poolCount).fill(4);
-  let diff = count - 4*poolCount;
-  if (diff > 0) {
-    for (let i=0; i<poolCount && diff>0; i++) { sizes[i]++; diff--; }
-  } else if (diff < 0) {
-    for (let i=poolCount-1; i>=0 && diff<0; i--) { sizes[i]--; diff++; }
-  }
-  return sizes.filter(s => s > 0);
+function formatConfig_v2059(cfg=settings){
+  const n=Number(cfg?.teams_count??(teams.length||24)), courts=Number(cfg?.courts_count??6);
+  const oldCompatible=n>=18&&n<=30&&n>=3*courts&&n<=5*courts;
+  const autoPools=Math.max(1,Math.min(courts,Math.floor(n/3),oldCompatible?courts:Math.round(n/4)));
+  const pools=Number(cfg?.csm_pool_count??autoPools);
+  const cons=cfg?.csm_consolante!==false;
+  const autoMain=n<=10?4:n<=16?8:n<=21?12:n<=32?16:24;
+  const main=cons?Number(cfg?.csm_main_count??autoMain):n;
+  return {n,courts,pools,cons,main};
+}
+function validateFormat_v2059(cfg){
+  const {n,courts,pools,cons,main}=formatConfig_v2059(cfg);
+  if(!Number.isInteger(n)||n<8||n>40||!Number.isInteger(courts)||courts<1||courts>12)return 'Indique 8 à 40 équipes et 1 à 12 terrains.';
+  if(!Number.isInteger(pools)||pools<1||pools>courts||Math.floor(n/pools)<3||Math.ceil(n/pools)>8)return 'Choisis un nombre de poules adapté : 3 à 8 équipes par poule et au maximum une poule par terrain.';
+  if(cfg?.csm_main_count!=null&&(!Number.isInteger(Number(cfg.csm_main_count))||Number(cfg.csm_main_count)<2||Number(cfg.csm_main_count)>38))return 'Le nombre de qualifiés doit être compris entre 2 et 38.';
+  if(cons&&(!Number.isInteger(main)||main<2||main>n-2))return 'Chaque tableau doit comporter au moins deux équipes.';
+  return '';
+}
+function poolSizesForCount(count, courtCount){
+  const cfg={...settings,teams_count:Number(count),courts_count:Number(courtCount||settings?.courts_count||6)};
+  const {n,pools}=formatConfig_v2059(cfg);
+  if(!Number.isInteger(pools)||pools<1||pools>n)return [];
+  const base=Math.floor(n/pools),extra=n%pools;
+  return Array.from({length:pools},(_,i)=>base+(i<extra?1:0));
 }
 function expectedRoundRobinMatchesForSizes(sizes){
   return sizes.reduce((sum,s)=>sum + (s*(s-1))/2, 0);
@@ -5123,10 +5138,14 @@ function completedMatch(m){
   return m && m.status === 'done' && m.score_a !== null && m.score_b !== null;
 }
 function roundRobinPairs(n){
-  if (n === 3) return [[0,1],[1,2],[0,2]];
-  if (n === 4) return [[0,1],[2,3],[0,2],[1,3],[0,3],[1,2]];
-  if (n === 5) return [[0,1],[2,3],[0,2],[1,4],[0,3],[2,4],[0,4],[1,2],[1,3],[3,4]];
-  const pairs=[]; for(let i=0;i<n;i++) for(let j=i+1;j<n;j++) pairs.push([i,j]); return pairs;
+  if(n===3)return [[0,1],[1,2],[0,2]];
+  if(n===4)return [[0,1],[2,3],[0,2],[1,3],[0,3],[1,2]];
+  if(n===5)return [[0,1],[2,3],[0,2],[1,4],[0,3],[2,4],[0,4],[1,2],[1,3],[3,4]];
+  const rotation=Array.from({length:n},(_,i)=>i);if(n%2)rotation.push(-1);
+  const pairs=[];for(let r=0;r<rotation.length-1;r++){
+    for(let i=0;i<rotation.length/2;i++){const a=rotation[i],b=rotation[rotation.length-1-i];if(a>=0&&b>=0)pairs.push([a,b]);}
+    rotation.splice(1,0,rotation.pop());
+  }return pairs;
 }
 function generateRoundRobinRows(phase, poolName, court, poolTeams, startTime) {
   const pairs = roundRobinPairs(poolTeams.length);
@@ -5289,6 +5308,7 @@ function balancedPoolsByLevelForB1(list, sizes){
 }
 function generateBrassage1Rows() {
   const rows = [];
+  const invalid=validateFormat_v2059(settings);if(invalid)throw new Error(invalid);
   const count = getTournamentTeamCount();
   const list = activeTeams();
   if (list.length < count) throw new Error(`Il manque ${count-list.length} équipe(s) dans la table teams. Clique sur Sauvegarder noms et niveaux ou vérifie les droits INSERT de la table teams.`);
@@ -5420,7 +5440,16 @@ async function saveSettings() {
   const readNum=id=>el(id).value.trim()===''?NaN:Number(el(id).value);
   const payload = {start_time:el('cfgStart').value, break_between_rounds:readNum('cfgRoundBreak'), courts_count:readNum('cfgCourts'), updated_at:new Date().toISOString()};
   if(el('cfgTeams'))payload.teams_count=readNum('cfgTeams');
-  if(!payload.start_time || !Number.isInteger(payload.break_between_rounds)||payload.break_between_rounds<0||!Number.isInteger(payload.courts_count)||payload.courts_count<1||!Number.isInteger(payload.teams_count)||payload.teams_count<18||payload.teams_count>30){alert('Vérifie les paramètres généraux du tournoi.');return false;}
+  if(!payload.start_time || !Number.isInteger(payload.break_between_rounds)||payload.break_between_rounds<0){alert('Vérifie les paramètres généraux du tournoi.');return false;}
+  Object.assign(payload,readFormatFields_v2059());
+  const formatError=validateFormat_v2059(payload);if(formatError){alert(formatError);return false;}
+  const structureChanged=['teams_count','courts_count','csm_pool_count','csm_main_count','csm_consolante'].some(k=>(payload[k]??null)!==(settings[k]??(k==='csm_consolante'?true:null)));
+  if(structureChanged){
+    const fresh=await client.from('matches').select('*');if(fresh.error){alert('Impossible de vérifier le tournoi : '+fresh.error.message);return false;}
+    const active=(fresh.data||[]).filter(m=>!isArchivedMatch_v173y(m));
+    if(active.some(matchStarted_v2059)){alert('Le tournoi a déjà commencé. Sauvegarde le tournoi et effectue un reset complet avant de modifier sa structure.');return false;}
+    if(active.length&&!confirm('Cette nouvelle structure supprimera le planning non commencé. Les inscriptions sont conservées. Il faudra générer le Brassage 1 avec Reset complet tournoi. Continuer ?'))return false;
+  }
   const finalTarget=readNum('cfgBracketTarget');
   if(!Number.isInteger(finalTarget)||finalTarget<1||finalTarget>99){alert('Phases finales : indique un nombre entier de points entre 1 et 99.');return false;}
   payload.bracket_target_points=finalTarget;
@@ -5451,7 +5480,7 @@ async function saveSettings() {
     if(started){alert(started.phase+' a déjà commencé : ses règles et ses durées ne peuvent plus être modifiées. L’autre brassage reste configurable tant qu’il n’a pas commencé.');return false;}
   }
   const {error}=await client.from('settings').update(payload).eq('id',1);
-  document.getElementById('adminMsg').innerText=error?error.message:'Configuration sauvegardée ✅';if(error)return false;await loadData();return true;
+  document.getElementById('adminMsg').innerText=error?error.message:(structureChanged?'Configuration sauvegardée. Génère le Brassage 1 via Reset complet tournoi.':'Configuration sauvegardée ✅');if(error)return false;await loadData();return true;
 }
 async function saveTeams() {
   if (!adminUnlocked) return;
@@ -5703,6 +5732,7 @@ saveTeams = async function() {
 
 resetScores = async function() {
   if (!adminUnlocked) return;
+  const invalid=validateFormat_v2059(settings);if(invalid)return alert(invalid);
   if (!confirm('Reset complet du tournoi ?\n\nTous les matchs seront supprimés de la base, puis le Brassage 1 sera recréé.\n\nLes noms et niveaux des équipes sont conservés.')) return;
   const adminMsg = document.getElementById('adminMsg');
   try {
@@ -5714,11 +5744,11 @@ resetScores = async function() {
     } catch(e) {}
     activeScoreMatchId = null;
 
-    const rpc = await client.rpc('reset_tournament_matches');
-    if (rpc.error) throw new Error('suppression matchs : ' + rpc.error.message);
-
     await ensureConfiguredTeamsInDb();
     const rows = generateBrassage1Rows();
+    if(!validatePhaseStructure_v2059(rows))throw new Error('Poules incohérentes : vérifie notamment les noms des équipes.');
+    const rpc = await client.rpc('reset_tournament_matches');
+    if (rpc.error) throw new Error('suppression matchs : ' + rpc.error.message);
     const ins = await client.from('matches').insert(rows);
     if (ins.error) throw new Error('création Brassage 1 : ' + ins.error.message);
 
@@ -6426,31 +6456,16 @@ function bracketNameRank_v2026(m) {
 }
 
 function roundRank_v2026(m) {
-  const r = normalizeText_v2026((m && m.round) || '');
-  const bRank = bracketNameRank_v2026(m);
-
-  // Tableau principal
-  if (bRank === 0) {
-    if (r.includes('1/8') || r.includes('huit')) return 0;
-    if (r.includes('quart')) return 1;
-    if (r.includes('demi')) return 2;
-    if (r.includes('3e') || r.includes('3eme') || r.includes('troisieme') || r.includes('petite')) return 3;
-    if (r.includes('final')) return 4;
-    return 50;
-  }
-
-  // Consolante
-  if (bRank === 1) {
-    if (r.includes('barrage') || r.includes('prelim')) return 0;
-    if (r.includes('quart')) return 1;
-    if (r.includes('demi')) return 2;
-    if (r.includes('final')) return 3;
-    return 50;
-  }
-
+  const r=normalizeText_v2026(m?.round||'');
+  if(r.includes('barrage')||r.includes('prelim'))return 0;
+  if(r.includes('1/16')||r.includes('seizi'))return 1;
+  if(r.includes('1/8')||r.includes('huit'))return 2;
+  if(r.includes('quart'))return 3;
+  if(r.includes('demi'))return 4;
+  if(r.includes('3e')||r.includes('3eme')||r.includes('troisieme')||r.includes('petite'))return 5;
+  if(r.includes('final'))return 6;
   return 50;
 }
-
 function bracketGroupTitle_v2026(m) {
   const bRank = bracketNameRank_v2026(m);
   const bracket = bRank === 0 ? 'Principal' : (bRank === 1 ? 'Consolante' : String((m && (m.bracket || m.phase)) || 'Tableau'));
@@ -6858,6 +6873,10 @@ window.renderAdmin=renderAdmin=function(){
     el('cfgDuration').value=phaseDuration_v2056(phase);el('cfgBreak').value=phaseBreak_v2056(phase);
   }
   document.getElementById('cfgRoundBreak').value=settings.break_between_rounds??15;
+  document.getElementById('cfgPoolCount').value=settings.csm_pool_count??'';
+  document.getElementById('cfgMainCount').value=settings.csm_main_count??'';
+  document.getElementById('cfgConsolante').checked=settings.csm_consolante!==false;
+  refreshFormat_v2059();
   document.getElementById('cfgBracketTarget').value=bracketTarget_v2057();
   for(const r of bracketRounds_v2058)document.getElementById(r.id).value=bracketTarget_v2057({round:r.round});
   refreshBrassageConfig_v2037();
@@ -7179,6 +7198,7 @@ window.CSM_BUILD = 'v20.46-saisie-match';
       else f.el.value=d.value;
     }
     refreshBrassageConfig_v2037();
+    refreshFormat_v2059();
     paint();
   }
   const renderBefore=renderAdmin;
@@ -7422,7 +7442,7 @@ window.CSM_BUILD = 'v20.47-protection-saisies-admin';
     try{
       // Les sauvegardes antérieures à la V20.50 ne contiennent pas le verrou de session.
       // Une restauration ne doit jamais réactiver une ancienne session d'arbitrage.
-      const targetForRestore={...restoreTarget,settings:restoreTarget.settings.map(r=>({...r,bracket_target_points:r.bracket_target_points??25,bracket_target_barrage:r.bracket_target_barrage??null,bracket_target_eighth:r.bracket_target_eighth??null,bracket_target_quarter:r.bracket_target_quarter??null,bracket_target_semi:r.bracket_target_semi??null,bracket_target_third:r.bracket_target_third??null,bracket_target_final:r.bracket_target_final??null,brassage2_mode:r.brassage2_mode??r.brassage_mode??'time',brassage2_target_points:r.brassage2_target_points??r.brassage_target_points??15,brassage2_win_by_two:r.brassage2_win_by_two??r.brassage_win_by_two??false,brassage2_duration:r.brassage2_duration??r.match_duration??12,brassage2_break:r.brassage2_break??r.break_duration??3})),matches:restoreTarget.matches.map(m=>({...m,ref_session_id:null,point_actions:{}}))};
+      const targetForRestore={...restoreTarget,settings:restoreTarget.settings.map(r=>({...r,csm_pool_count:r.csm_pool_count??null,csm_main_count:r.csm_main_count??null,csm_consolante:r.csm_consolante??true,bracket_target_points:r.bracket_target_points??25,bracket_target_barrage:r.bracket_target_barrage??null,bracket_target_eighth:r.bracket_target_eighth??null,bracket_target_quarter:r.bracket_target_quarter??null,bracket_target_semi:r.bracket_target_semi??null,bracket_target_third:r.bracket_target_third??null,bracket_target_final:r.bracket_target_final??null,brassage2_mode:r.brassage2_mode??r.brassage_mode??'time',brassage2_target_points:r.brassage2_target_points??r.brassage_target_points??15,brassage2_win_by_two:r.brassage2_win_by_two??r.brassage_win_by_two??false,brassage2_duration:r.brassage2_duration??r.match_duration??12,brassage2_break:r.brassage2_break??r.break_duration??3})),matches:restoreTarget.matches.map(m=>({...m,ref_session_id:null,point_actions:{}}))};
       const response=await client.rpc('csm_restore_tournament_v2049',{p_target:targetForRestore,p_expected:before,p_code:secret});
       if(response.error)throw new Error(response.error.message||'Réponse serveur en erreur');
       if(!response.data || response.data.restored!==true)throw new Error('Confirmation du serveur manquante.');
@@ -7784,4 +7804,111 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
 
 })();
 
-window.CSM_BUILD="v20.58-points-par-tour";
+window.CSM_BUILD="v20.59-moteur-adaptatif";
+
+/* v20.59 — formats adaptatifs, sans modification de l'arbitrage. */
+function readFormatFields_v2059(){
+  const el=id=>document.getElementById(id), opt=id=>el(id).value.trim()===''?null:Number(el(id).value);
+  return {csm_pool_count:opt('cfgPoolCount'),csm_main_count:opt('cfgMainCount'),csm_consolante:el('cfgConsolante').checked};
+}
+function refreshFormat_v2059(){
+  const el=id=>document.getElementById(id);if(!el('formatPreview2059'))return;
+  const cfg={...settings,...readFormatFields_v2059(),teams_count:Number(el('cfgTeams').value),courts_count:Number(el('cfgCourts').value)};
+  const {n,courts,pools,cons,main}=formatConfig_v2059(cfg), err=validateFormat_v2059(cfg);
+  el('cfgMainCount').disabled=!cons;
+  el('cfgPoolCount').placeholder=String(pools)+' (auto si vide)';el('cfgMainCount').placeholder=String(main)+' (auto si vide)';
+  if(err){el('formatPreview2059').textContent=err;return;}
+  const sizes=Array.from({length:pools},(_,i)=>Math.floor(n/pools)+(i<n%pools?1:0));
+  el('formatPreview2059').textContent=`${pools} poule(s) : ${sizes.join(' / ')} équipes · ${expectedRoundRobinMatchesForSizes(sizes)} matchs par brassage · Principal : ${main}${cons?' · Consolante : '+(n-main):' · Sans consolante'}. ${courts-pools>0?`${courts-pools} terrain(s) libre(s) pendant les brassages.`:''}`;
+}
+function matchStarted_v2059(m){return !isArchivedMatch_v173y(m)&&(m.status!=='pending'||Number(m.score_a||0)!==0||Number(m.score_b||0)!==0||!!m.winner||!!m.started_at||!!m.completed_at||!!m.ref_session_id);}
+function updateCourtFilter_v2059(){
+  const el=document.getElementById('courtFilter');if(!el||!settings)return;
+  const n=Math.max(1,Math.min(12,Number(settings.courts_count)||6));if(el.options.length===n+1)return;
+  const old=el.value;el.innerHTML='<option value="">Tous les terrains</option>'+Array.from({length:n},(_,i)=>`<option value="${i+1}">Terrain ${i+1}</option>`).join('');el.value=Number(old)<=n?old:'';
+}
+function seededSlots_v2059(size){
+  if(size===2)return [1,2];if(size===4)return [1,4,3,2];
+  if(size===8)return [1,8,4,5,3,6,2,7];
+  if(size===16)return [1,16,8,9,5,12,4,13,3,14,6,11,7,10,2,15];
+  return seededSlots_v2059(size/2).flatMap(seed=>[seed,size+1-seed]);
+}
+function knockoutRows_v2059(names,principal){
+  if(names.length<2)throw new Error('Un tableau nécessite au moins deux équipes.');
+  const size=2**Math.ceil(Math.log2(names.length)), phase=principal?'Tableau principal':'Consolante',bracket=principal?'Principal':'Consolante';
+  const nodes=[];let layer=seededSlots_v2059(size).map(seed=>names[seed-1]?{name:names[seed-1]}:null);
+  const labels={2:'Finale',4:'Demi',8:'Quart',16:'1/8 finale',32:'1/16 finale',64:'Barrage'};
+  for(let width=size;width>=2;width/=2){
+    const next=[];
+    for(let i=0;i<layer.length;i+=2){
+      const a=layer[i],b=layer[i+1];if(!a||!b){next.push(a||b);continue;}
+      const round=width===size&&size>=16&&names.length<size?'Barrage':labels[width];
+      const node={a,b,row:{phase,bracket,round,match_order:(principal?1:101)+nodes.length,team_a:a.name||'À définir',team_b:b.name||'À définir',scheduled_time:null,status:'pending',referee_team:null,access_code:null,score_a:null,score_b:null,winner:null}};
+      for(const [child,slot] of [[a,'A'],[b,'B']])if(child.row){child.row.next_match_order=node.row.match_order;child.row.next_slot=slot;}
+      nodes.push(node);next.push(node);
+    }layer=next;
+  }
+  const root=layer[0];
+  if(principal&&names.length>=4&&root?.a?.row&&root?.b?.row){
+    const third={phase,bracket,round:'3e place',match_order:1+nodes.length,team_a:'À définir',team_b:'À définir',scheduled_time:null,status:'pending',referee_team:null,access_code:null,score_a:null,score_b:null,winner:null};
+    for(const [child,slot] of [[root.a,'A'],[root.b,'B']]){child.row.loser_next_match_order=third.match_order;child.row.loser_next_slot=slot;}
+    nodes.push({row:third});
+  }
+  return nodes.map(x=>x.row);
+}
+bracketRowsFromRanking=function(ranking){
+  const err=validateFormat_v2059(settings);if(err)throw new Error(err);
+  const {n,courts,main,cons}=formatConfig_v2059(settings), names=ranking.map(x=>x.name);
+  if(names.length!==n||new Set(names).size!==n||names.some(x=>!x||x==='À définir'))throw new Error('Classement incomplet ou noms d’équipes en doublon.');
+  const a=knockoutRows_v2059(names.slice(0,main),true),b=cons?knockoutRows_v2059(names.slice(main),false):[];
+  const aCourts=b.length&&courts>1?Math.max(1,Math.min(courts-1,Math.round(courts*main/n))):courts;
+  const bCourts=Math.max(1,courts-aCourts), bStart=courts===1?1:aCourts+1;
+  a.forEach((m,i)=>m.court=1+i%aCourts);b.forEach((m,i)=>m.court=bStart+i%bCourts);
+  // Preserve the familiar court assignment for the exact historic 16+8 / six-court format.
+  if(main===16&&n-main===8&&cons&&courts===6)for(const m of [...a,...b])m.court=balancedCourtForBracket_v1913(m);
+  return [...a,...b];
+};
+// Never show six matches on the same court instead of one per free court.
+nextPlayableMatches=function(limit=6){
+  const candidates=(matches||[]).filter(m=>isPlayableMatch(m)&&!isArchivedMatch_v173y(m)&&m.team_a!=='À définir'&&m.team_b!=='À définir');
+  candidates.sort((a,b)=>{const pa=isBracketMatch(a)?3:phasePlayOrderValue(a),pb=isBracketMatch(b)?3:phasePlayOrderValue(b);return pa-pb||(pa===3?roundRank_v2026(a)-roundRank_v2026(b):String(computedScheduledTime(a)||'').localeCompare(String(computedScheduledTime(b)||'')))||Number(a.match_order||0)-Number(b.match_order||0)||Number(a.court||0)-Number(b.court||0)||Number(a.id||0)-Number(b.id||0);});
+  const selected=[],seen=new Set();for(const m of candidates){if(!seen.has(m.court)){seen.add(m.court);selected.push(m);}}
+  return selected.slice(0,limit);
+};
+function validatePhaseStructure_v2059(rows){
+  const {n,courts,pools}=formatConfig_v2059(settings),names=activeTeams().map(t=>t.name), groups=new Map(), participants=new Set(),courtSet=new Set();
+  if(names.length!==n||new Set(names).size!==n||rows.length!==expectedBrassageMatches())return false;
+  for(const m of rows){if(!names.includes(m.team_a)||!names.includes(m.team_b)||m.team_a===m.team_b||!m.pool||Number(m.court)<1||Number(m.court)>courts)return false;const key=m.pool;if(!groups.has(key))groups.set(key,{court:Number(m.court),names:new Set(),pairs:new Set()});const g=groups.get(key),pair=JSON.stringify([m.team_a,m.team_b].sort());if(g.court!==Number(m.court)||g.pairs.has(pair)||!m.referee_team||m.referee_team===m.team_a||m.referee_team===m.team_b)return false;g.pairs.add(pair);g.names.add(m.team_a);g.names.add(m.team_b);}
+  if(groups.size!==pools)return false;
+  for(const g of groups.values()){if(courtSet.has(g.court)||g.pairs.size!==g.names.size*(g.names.size-1)/2)return false;courtSet.add(g.court);for(const name of g.names){if(participants.has(name))return false;participants.add(name);}}
+  return participants.size===n&&JSON.stringify([...groups.values()].map(g=>g.names.size).sort((a,b)=>a-b))===JSON.stringify(poolSizesForCount(n,courts).sort((a,b)=>a-b))&&rows.every(m=>groups.get(m.pool).names.has(m.referee_team));
+}
+// Replace generation with checked, atomic phase replacement. The server verifies that the read snapshot still matches.
+let generating_v2059=false;
+async function generateNext_v2059(stage){
+  if(!adminUnlocked||generating_v2059)return;generating_v2059=true;
+  try{
+    if(!(await loadData()))throw new Error('Données serveur indisponibles.');
+    const err=validateFormat_v2059(settings);if(err)throw new Error(err);
+    const source=stage==='b2'?'Brassage 1':'Brassage 2';
+    const sourceRows=matches.filter(m=>m.phase===source);
+    if(!validatePhaseStructure_v2059(sourceRows)||sourceRows.some(m=>!completedMatch(m)))throw new Error(source+' : tous les matchs d’une génération valide doivent être terminés.');
+    if(stage==='brackets'){const b1=matches.filter(m=>m.phase==='Brassage 1');if(!validatePhaseStructure_v2059(b1)||b1.some(m=>!completedMatch(m)))throw new Error('Brassage 1 incomplet : classement général non confirmé.');}
+    const targetPhases=stage==='b2'?['Brassage 2','Tableau principal','Consolante','Tableaux']:['Tableau principal','Consolante','Tableaux'];
+    if(matches.some(m=>targetPhases.includes(m.phase)&&matchStarted_v2059(m)))throw new Error('Une phase suivante a déjà commencé. Aucun résultat n’a été modifié.');
+    let rows=[];
+    if(stage==='b2'){
+      const pools=serpentinePoolsFromRanking(phaseGlobalRanking('Brassage 1'),poolSizesForCount(getTournamentTeamCount(),settings.courts_count));
+      const start=getBrassage2StartTime();pools.forEach((names,i)=>rows.push(...generateRoundRobinRows('Brassage 2','GHIJKLMNOPQRSTUVWXYZ'[i],i+1,names,start)));
+      rows=withAccessCodes(assignBalancedRefsInPools(rows,previousRefCounts('Brassage 1')));
+      if(!validatePhaseStructure_v2059(rows))throw new Error('La génération B2 est incohérente.');
+    }else rows=bracketRowsFromRanking(globalRanking());
+    if(!confirm(`Générer ${stage==='b2'?'le Brassage 2':'les tableaux'} ? ${rows.length} matchs seront créés. Les phases suivantes non commencées seront remplacées.`))return;
+    const signature=m=>({id:m.id,phase:m.phase,status:m.status,team_a:m.team_a,team_b:m.team_b,score_a:m.score_a??null,score_b:m.score_b??null,pool:m.pool??null,court:m.court??null,referee_team:m.referee_team??null,access_code:m.access_code??null});
+    const response=await client.rpc('csm_generate_phase_v2059',{p_stage:stage,p_rows:rows,p_expected:matches.filter(m=>m.phase==='Brassage 1'||m.phase===source||targetPhases.includes(m.phase)).map(signature),p_team_names:activeTeams().map(t=>({id:t.id,name:t.name})),p_config:{teams_count:settings.teams_count,courts_count:settings.courts_count,csm_pool_count:settings.csm_pool_count??null,csm_main_count:settings.csm_main_count??null,csm_consolante:settings.csm_consolante!==false,match_duration:settings.match_duration,break_duration:settings.break_duration,brassage2_duration:settings.brassage2_duration,brassage2_break:settings.brassage2_break,start_time:settings.start_time,break_between_rounds:settings.break_between_rounds}});
+    if(response.error||response.data?.generated!==rows.length)throw new Error(response.error?.message||'Génération non confirmée.');
+    await loadData();document.getElementById('adminMsg').textContent=`${rows.length} matchs créés ✅`;
+  }catch(e){document.getElementById('adminMsg').textContent=e.message;alert(e.message);}finally{generating_v2059=false;}
+}
+generateBrassage2=()=>generateNext_v2059('b2');generateBrackets=()=>generateNext_v2059('brackets');
+window.CSM_BUILD='v20.59-moteur-adaptatif';
