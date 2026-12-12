@@ -3298,3 +3298,8 @@ th,
 #scoreWakeLock[data-state="active"],
 #scoreWakeLock[data-state="pending"],
 #pointSyncPanel[data-state="ok"] { display: none !important; }
+
+/* V20.55 — annulation du dernier point, intégrée aux commandes centrales. */
+.scoreboard-full.scoreboard-polish-k .undo-last-point { width:100%; min-width:0!important; max-width:100%; padding:7px 4px!important; margin:0!important; box-sizing:border-box; white-space:normal!important; overflow-wrap:anywhere; line-height:1.15; font-size:clamp(10px,1.3vw,13px)!important; font-weight:750; color:#0b2854!important; background:#fff!important; border:1px solid #afbdd0!important; border-radius:8px; box-shadow:none!important; }
+.scoreboard-full.scoreboard-polish-k .undo-last-point:disabled {opacity:.45;cursor:default;}
+@media (orientation:landscape) and (max-height:560px){.scoreboard-full.scoreboard-polish-k .undo-last-point{padding:4px 2px!important;font-size:10px!important;}}

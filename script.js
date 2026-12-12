@@ -7551,7 +7551,7 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
   }
   finishMatch=async function(id){return guarded(id,async()=>{const m=await fresh(id);assertOwner(m);const a=num(m,'a'),b=num(m,'b'),invalid=finalError(m,a,b);if(invalid)throw new Error(invalid);if(!confirm(`Confirmer le score ?\n${m.team_a} ${a} – ${b} ${m.team_b}`))return;await finish(m,a,b);proposeNextMatchAfterFinish(m);});};
   // Reprise : aucun effacement du score ni du chronomètre. L'ancien jeton ne peut plus écrire.
-  async function take(m){const wasLocal=sessionMatches(m);const t=token();const updated=await cas(m,{ref_session_id:t,point_actions:{}});clearRuntime(m);if(!wasLocal)try{saveServiceHistory(m.id,[]);}catch(_){};save(updated,t,'',true);activeScoreMatchId=m.id;if(updated.started_at)saveLocalStartedTime(m.id,updated.started_at);return updated;}
+  async function take(m){const wasLocal=sessionMatches(m);const t=token();const updated=await cas(m,{ref_session_id:t});clearRuntime(m);if(!wasLocal)try{saveServiceHistory(m.id,[]);}catch(_){};save(updated,t,'',true);activeScoreMatchId=m.id;if(updated.started_at)saveLocalStartedTime(m.id,updated.started_at);return updated;}
   const dialog=document.getElementById('adminLiveDialog');
   let selected=null,working=false;
   const el=id=>document.getElementById(id);
@@ -7602,12 +7602,38 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
   const totalPending=()=>Object.values(queues).reduce((n,q)=>n+q.actions.length,0);
   function persist(next){try{sessionStorage.setItem(queueKey,JSON.stringify(next));queues=next;storageError='';return true;}catch(_){storageError='Impossible de sauvegarder les actions sur cet appareil. Aucun nouveau clic accepté.';return false;}}
   function confirmedRow(m){return m&&m.point_actions&&typeof m.point_actions==='object'?m.point_actions:{};}
+  // V20.55 : seuls les points ordonnés et non retirés sont annulables.
+  // Les anciennes entrées sans seq restent valides pour la déduplication, pas pour l'ordre.
+  function activeRallies(actions){
+    const entries=Object.entries(actions||{});
+    const removed=new Set(entries.map(([,e])=>e?.undo_of).filter(Boolean));
+    return entries.filter(([id,e])=>e&&Number.isSafeInteger(e.seq)&&e.seq>0&&e.delta===1&&['a','b'].includes(e.side)&&!removed.has(id))
+      .sort((x,y)=>x[1].seq-y[1].seq).map(([id,e])=>({id,side:e.side}));
+  }
   function projected(m){
     const q=queues[String(m.id)]; if(!q||q.token!==m.ref_session_id||m.status!=='live'||blocked.has(String(m.id)))return m;
-    const applied=confirmedRow(m);let a=num(m,'a'),b=num(m,'b');
-    for(const action of q.actions){if(Object.hasOwn(applied,action.id))continue;if(action.side==='a')a=Math.max(0,a+action.delta);else b=Math.max(0,b+action.delta);}
-    return {...m,score_a:a,score_b:b,started_at:m.started_at||(isTimedScoreMatch_v1919(m)?q.actions[0]?.clickedAt||null:null)};
+    const applied={...confirmedRow(m)};let a=num(m,'a'),b=num(m,'b');
+    for(const action of q.actions){
+      if(Object.hasOwn(applied,action.id))continue;
+      const rallies=activeRallies(applied), undo=action.side.startsWith('undo:');
+      const last=undo?rallies.at(-1):action.delta<0?rallies.filter(x=>x.side===action.side).at(-1):null;
+      if(undo&&(!last||last.id!==action.side.slice(5)))break;
+      const side=undo?last.side:action.side;
+      if(!['a','b'].includes(side)||(side==='a'?a:b)+action.delta<0)break;
+      if(side==='a')a+=action.delta;else b+=action.delta;
+      applied[action.id]={side,delta:action.delta,seq:Object.keys(applied).length+1,undo_of:last?.id||null};
+    }
+    return {...m,point_actions:applied,score_a:a,score_b:b,started_at:m.started_at||(isTimedScoreMatch_v1919(m)?q.actions.find(x=>x.delta===1)?.clickedAt||null:null)};
   }
+  const legacyBall=serviceBall;
+  serviceBall=function(m,side){
+    if(m?.status==='live'&&Object.values(confirmedRow(m)).some(e=>Number.isSafeInteger(e?.seq))){
+      const last=activeRallies(confirmedRow(m)).at(-1);
+      // Si tous les points connus sont retirés, ne pas inventer le service ancien.
+      return last?.side===side?'<span class="service-ball" title="Au service">🏐</span>':'';
+    }
+    return legacyBall(m,side);
+  };
   function paintSync(){
     const m=find(activeScoreMatchId), count=totalPending();
     statusPanel.hidden=currentSection!=='score'||(!count&&!m&&!storageError);
@@ -7626,7 +7652,7 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
     discardButton.hidden=!firstBlocked;
     // La validation du score et le démarrage manuel du chrono attendent la confirmation des actions.
     if(m&&(pendingFor(m.id).length||navigator.onLine===false||finishing.has(String(m.id))))document.querySelectorAll('#courtView button.finish-btn').forEach(b=>b.disabled=true);
-    if(m&&(blocked.has(String(m.id))||finishing.has(String(m.id))))document.querySelectorAll('#courtView button.score-action').forEach(b=>b.disabled=true);
+    if(m&&(blocked.has(String(m.id))||finishing.has(String(m.id))))document.querySelectorAll('#courtView button.score-action, #courtView button.undo-last-point').forEach(b=>b.disabled=true);
     if(m&&finishing.has(String(m.id))){statusPanel.dataset.state='pending';statusTextEl.textContent='Validation du match en cours…';}
   }
   function repaint(){if(currentSection==='score')renderScoreSection();else paintSync();}
@@ -7635,7 +7661,17 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
   // de la même session en raison d'une réponse ancienne. Une nouvelle session prime toujours.
   window.csmPointMerge_v2051=function(rows){return rows.map(m=>{const old=find(m.id);if(old&&old.status==='live'&&m.status==='live'&&old.ref_session_id===m.ref_session_id&&Object.keys(confirmedRow(old)).length>Object.keys(confirmedRow(m)).length)return old;return m;});};
   const renderBefore=renderMatchScoreboard;
-  renderMatchScoreboard=function(m){return renderBefore(projected(m));};
+  renderMatchScoreboard=function(m){
+    if(!m)return renderBefore(m);
+    const p=projected(m),html=renderBefore(p);
+    if(!canEditMatch(m)||m.status!=='live')return html;
+    const last=activeRallies(confirmedRow(p)).at(-1);
+    const enabled=last&&num(p,last.side)>0&&!blocked.has(String(m.id))&&!finishing.has(String(m.id));
+    const tip=last?'Annuler le dernier point de '+p['team_'+last.side]:'Aucun point récent à annuler';
+    const button=`<button type="button" class="undo-last-point" title="${escapeHtml(tip)}" aria-label="${escapeHtml(tip)}" ${enabled?`onclick="undoPoint(${Number(m.id)})"`:'disabled'}>↶ Annuler dernier point</button>`;
+    // Insérer dans la colonne centrale, après le bouton de fin/démarrage, sans nouveau bandeau.
+    return html.replace(/(<button\b[^>]*class="[^"]*finish-btn[^"]*"[^>]*>[\s\S]*?<\/button>)/, (_match,control)=>control+button);
+  };
   const sectionBefore=renderScoreSection;
   renderScoreSection=function(){sectionBefore();paintSync();};
   function applyConfirmed(row){
@@ -7667,7 +7703,7 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
         if(String(row.id)!==id||row.ref_session_id!==q.token||!Object.hasOwn(confirmedRow(row),action.id)){blocked.set(id,'Confirmation incohérente. Vérifie le score officiel.');break;}
         applyConfirmed(row);connectedAt=Date.now();readFailed=false;failures.delete(id);
         if(!removeHead(id,action))break;
-        try{syncServiceHistoryAfterPoint(row,action.side,action.delta,result.a,result.b);if(row.started_at)saveLocalStartedTime(row.id,row.started_at);}catch(_){}
+        try{syncServiceHistoryAfterPoint(row,result.side,result.delta,result.a,result.b);if(row.started_at)saveLocalStartedTime(row.id,row.started_at);}catch(_){}
         repaint();
       }
     }finally{workers.delete(id);repaint();}
@@ -7675,19 +7711,20 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
     if(!pendingFor(id).length&&navigator.onLine!==false)void loadData();
   }
   changePoint=function(id,side,delta){
-    const k=String(id),m=find(id);if(!m||!canEditMatch(m)||finishing.has(k)||!['a','b'].includes(side)||![-1,1].includes(delta))return;
+    const k=String(id),m=find(id),undo=typeof side==='string'&&side.startsWith('undo:');if(!m||!canEditMatch(m)||finishing.has(k)||(!['a','b'].includes(side)&&!(undo&&delta===-1))||![-1,1].includes(delta))return;
     if(!Object.hasOwn(m,'point_actions')){storageError='Migration SQL V20.51 nécessaire avant de saisir les points.';paintSync();return;}
     const q=queues[k];if(blocked.has(k)||(q&&q.token!==m.ref_session_id)){blocked.set(k,'Actions d’une ancienne session à vérifier.');paintSync();return;}
     const p=projected(m),a=num(p,'a'),b=num(p,'b');
     if(delta>0&&isPointsBrassage_v2037(m)&&pointsReached_v2038(a,b))return;
-    if(delta<0&&num(p,side)<=0)return;
+    if(undo){const last=activeRallies(confirmedRow(p)).at(-1);if(!last||last.id!==side.slice(5)||num(p,last.side)<=0)return;}
+    else if(delta<0&&num(p,side)<=0)return;
     if(pendingFor(k).length>=250){storageError='250 actions non confirmées : vérifie la connexion avant de continuer.';paintSync();return;}
     const action={id:crypto.randomUUID(),side,delta,clickedAt:new Date().toISOString()};
     if(!persist({...queues,[k]:{token:m.ref_session_id,actions:[...pendingFor(k),action]}})){paintSync();return;}
     repaint();void pump(k);
   };
   addPoint=function(id,side){return changePoint(id,side,1);};
-  undoPoint=function(id){const m=find(id);if(m){const p=projected(m);return changePoint(id,num(p,'a')>=num(p,'b')?'a':'b',-1);}};
+  undoPoint=function(id){const m=find(id);if(m&&canEditMatch(m)){const p=projected(m),last=activeRallies(confirmedRow(p)).at(-1);if(last)return changePoint(id,'undo:'+last.id,-1);}};
   const finishBefore=finishMatch;
   finishMatch=async function(id){const k=String(id);if(finishing.has(k))return;if(pendingFor(id).length||navigator.onLine===false||busy.has(k)){paintSync();return alert('Attends la confirmation de tous les points et le retour de la connexion avant de terminer le match.');}finishing.add(k);paintSync();try{return await finishBefore(id);}finally{finishing.delete(k);repaint();}};
   const startBefore=startMatchChrono;
@@ -7707,6 +7744,6 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
   setInterval(()=>{if(currentSection==='score'||totalPending()){Object.keys(queues).forEach(id=>void pump(id));if(currentSection==='score'&&navigator.onLine!==false&&Date.now()-connectedAt>15000)void loadData();paintSync();}},3000);
   // Les actions sont limitées à l'onglet courant et à son jeton. L'Admin doit arbitrer les actions en attente avant une reprise.
   window.csmPointHasPending_v2051=()=>totalPending()>0;
-  window.CSM_BUILD='v20.54-corrections-tableaux';
+  window.CSM_BUILD='v20.55-annulation-point';
 
 })();
