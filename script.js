@@ -5430,7 +5430,7 @@ async function saveSettings() {
   const changed=[];
   for(const phase of ['Brassage 1','Brassage 2']) {
     const b2=isB2_v2056(phase), suffix=b2?'2':'';
-    const mode=el('cfgBrassageMode'+suffix).value,target=readNum('cfgBrassageTarget'+suffix),advantage=el('cfgBrassageWinByTwo'+suffix).checked,duration=readNum('cfgDuration'+suffix),pause=readNum('cfgBreak'+suffix);
+    const mode=el('cfgBrassageMode'+suffix).value,target=mode==='points'?readNum('cfgBrassageTarget'+suffix):brassageTarget_v2037(phase),advantage=mode==='points'?el('cfgBrassageWinByTwo'+suffix).checked:brassageWinByTwo_v2038(phase),duration=readNum('cfgDuration'+suffix),pause=readNum('cfgBreak'+suffix);
     if(!['time','points'].includes(mode)||!Number.isInteger(target)||target<1||target>99||!Number.isInteger(duration)||duration<1||!Number.isInteger(pause)||pause<0){alert(phase+' : vérifie les points (1 à 99), la durée positive et la pause (0 ou plus).');return false;}
     if(mode!==brassageMode_v2037(phase)||(mode==='points'&&(target!==brassageTarget_v2037(phase)||advantage!==brassageWinByTwo_v2038(phase)))||duration!==phaseDuration_v2056(phase)||pause!==phaseBreak_v2056(phase))changed.push(phase);
     Object.assign(payload,b2?{brassage2_mode:mode,brassage2_target_points:target,brassage2_win_by_two:advantage,brassage2_duration:duration,brassage2_break:pause}:{brassage_mode:mode,brassage_target_points:target,brassage_win_by_two:advantage,match_duration:duration,break_duration:pause});
@@ -6834,7 +6834,7 @@ function refreshBrassageConfig_v2037() {
   for(const suffix of ['', '2']){
     const el=id=>document.getElementById(id+suffix), mode=el('cfgBrassageMode'),target=el('cfgBrassageTarget');if(!mode||!target)continue;
     const points=mode.value==='points',advantage=el('cfgBrassageWinByTwo');
-    target.disabled=!points;advantage.disabled=!points;el('cfgBrassageWinByTwoRow').hidden=!points;
+    target.disabled=!points;advantage.disabled=!points;el('cfgBrassageTargetRow').hidden=!points;el('cfgBrassageWinByTwoRow').hidden=!points;
     el('cfgBrassageTargetLabel').textContent=points&&advantage.checked?'Points à atteindre':'Points maximum';
     el('cfgDurationLabel').textContent=points?'Durée estimée par match (min)':'Durée du match (min)';
     el('cfgBrassageHelp').textContent=points?(advantage.checked?'Deux points d’écart, sans plafond.':'Premier au plafond, sans écart obligatoire.')+' Horaires prévisionnels.':'Matchs chronométrés.';
@@ -7221,7 +7221,7 @@ window.CSM_BUILD = 'v20.46-saisie-match';
       if(!adminUnlocked||busy||checking)return;
       snapshot();
       const belongs=groups(...args);
-      const invalid=()=>[...drafts].some(([key,d])=>belongs(d.group)&&(conflict(key,d)||d.invalid));
+      const invalid=()=>[...drafts].some(([key,d])=>belongs(d.group)&&!(/^cfgBrassage(?:Target|WinByTwo)2?$/.test(key)&&document.getElementById(key)?.disabled)&&(conflict(key,d)||d.invalid));
       if(invalid()){alert('Saisie en conflit ou invalide. Annule ou corrige les champs concernés avant de sauvegarder.');return;}
       // Relire la base même si la publication Realtime des équipes n'est pas activée.
       checking=true;panel.inert=true;paint();
@@ -7770,6 +7770,6 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
   setInterval(()=>{if(currentSection==='score'||totalPending()){Object.keys(queues).forEach(id=>void pump(id));if(currentSection==='score'&&navigator.onLine!==false&&Date.now()-connectedAt>15000)void loadData();paintSync();}},3000);
   // Les actions sont limitées à l'onglet courant et à son jeton. L'Admin doit arbitrer les actions en attente avant une reprise.
   window.csmPointHasPending_v2051=()=>totalPending()>0;
-  window.CSM_BUILD='v20.57-points-phases-finales';
+  window.CSM_BUILD='v20.57.1-affichage-brassages';
 
 })();

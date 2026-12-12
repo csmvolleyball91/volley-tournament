@@ -3306,3 +3306,9 @@ th,
 
 /* V20.56 : réglages des brassages, indépendants et responsive */
 .brassage-config-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:12px 0 16px}.brassage-config-card{border:1px solid #d5deed;border-radius:12px;padding:12px;min-width:0;margin:0}.brassage-config-card legend{font-weight:900;color:var(--club-blue-dark);padding:0 6px}.brassage-config-card .admin-form-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:4px}.brassage-config-card .small{margin:8px 0 0}.brassage-config-card .brassage-win-by-two{grid-column:1/-1}@media(max-width:760px){.brassage-config-pair{grid-template-columns:1fr}}@media(max-width:420px){.brassage-config-card .admin-form-grid{grid-template-columns:1fr}}
+
+/* V20.57.1 — N’afficher que les options du format choisi. */
+.brassage-config-card .admin-form-grid > label[hidden]{display:none!important}
+.brassage-config-card .admin-form-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr))}
+.brassage-config-card .admin-form-grid > label{min-width:0;overflow-wrap:break-word}
+.brassage-config-card .admin-form-grid select{width:100%;min-width:0;box-sizing:border-box}
