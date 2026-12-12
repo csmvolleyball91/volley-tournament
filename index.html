@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_57_1">
+  <link rel="stylesheet" href="style.css?v=20_58">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -259,8 +259,16 @@
             </div><p id="cfgBrassageHelp2" class="small"></p></fieldset>
           </div>
           <fieldset class="brassage-config-card" style="margin-bottom:16px"><legend>Phases finales</legend>
-            <div class="admin-form-grid"><label><span>Points à atteindre</span><input id="cfgBracketTarget" type="number" min="1" max="99" step="1" value="25" /></label></div>
-            <p class="small">Même format pour tous les tours du tableau principal et de la consolante. Le vainqueur doit atteindre ce seuil avec au moins un point d’écart. Réglage modifiable avant le premier match des tableaux.</p>
+            <div class="admin-form-grid bracket-round-grid">
+              <label><span>Barrage (consolante) (pts)</span><input id="cfgBracketBarrage" type="number" min="1" max="99" step="1" value="25" /></label>
+              <label><span>Huitièmes de finale (pts)</span><input id="cfgBracketEighth" type="number" min="1" max="99" step="1" value="25" /></label>
+              <label><span>Quarts de finale (pts)</span><input id="cfgBracketQuarter" type="number" min="1" max="99" step="1" value="25" /></label>
+              <label><span>Demi-finales (pts)</span><input id="cfgBracketSemi" type="number" min="1" max="99" step="1" value="25" /></label>
+              <label><span>Petite finale (pts)</span><input id="cfgBracketThird" type="number" min="1" max="99" step="1" value="25" /></label>
+              <label><span>Finale (pts)</span><input id="cfgBracketFinal" type="number" min="1" max="99" step="1" value="25" /></label>
+              <label><span>Autres tours (pts)</span><input id="cfgBracketTarget" type="number" min="1" max="99" step="1" value="25" /></label>
+            </div>
+            <p class="small">Seuils communs au tableau principal et à la consolante. Le vainqueur doit atteindre le seuil de son tour avec au moins un point d’écart. Réglages modifiables avant le premier match des tableaux.</p>
           </fieldset>
           <button class="admin-primary" onclick="saveSettings()">Sauvegarder configuration</button>
         </article>
@@ -373,6 +381,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_57_1"></script>
+  <script src="script.js?v=20_58"></script>
 </body>
 </html>

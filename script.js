@@ -4078,7 +4078,7 @@ function renderPointScoreboardNoChrono_v1912(m) {
 
       <div class="center-controls center-controls-k center-controls-nochrono">
         <div class="mini-meta">T${m.court || '-'} · ${m.phase || ''}${m.round ? ' · ' + m.round : ''}</div>
-        <div class="mini-meta mini-meta-rule">Match en ${bracketTarget_v2057()} points</div>
+        <div class="mini-meta mini-meta-rule">Match en ${bracketTarget_v2057(m)} points</div>
         ${locked ? lockedMatchHtml(m) : `<button class="danger finish-btn finish-btn-k" onclick="finishMatch(${m.id})">Terminer le match</button>`}
       </div>
 
@@ -4108,7 +4108,7 @@ validateFinalScore = function(m) {
   if (m && isBracketMatch(m)) {
     const a = Number(m.score_a == null ? 0 : m.score_a);
     const b = Number(m.score_b == null ? 0 : m.score_b);
-    if (Math.max(a, b) < bracketTarget_v2057()) return `Match de tableau : le vainqueur doit atteindre ${bracketTarget_v2057()} points.`;
+    if (Math.max(a, b) < bracketTarget_v2057(m)) return `Match de tableau : le vainqueur doit atteindre ${bracketTarget_v2057(m)} points.`;
   }
   return '';
 };
@@ -4544,8 +4544,10 @@ function isBrassageMatch_v2037(m) {
   return !!m && (m.phase === 'Brassage 1' || m.phase === 'Brassage 2');
 }
 // V20.57 : seuil commun aux tableaux principal et consolante, indépendant des brassages.
-function bracketTarget_v2057(cfg=settings) {
-  const n=Number(cfg?.bracket_target_points ?? 25);
+const bracketRounds_v2058 = [{"round": "Barrage", "key": "bracket_target_barrage", "id": "cfgBracketBarrage"}, {"round": "1/8 finale", "key": "bracket_target_eighth", "id": "cfgBracketEighth"}, {"round": "Quart", "key": "bracket_target_quarter", "id": "cfgBracketQuarter"}, {"round": "Demi", "key": "bracket_target_semi", "id": "cfgBracketSemi"}, {"round": "3e place", "key": "bracket_target_third", "id": "cfgBracketThird"}, {"round": "Finale", "key": "bracket_target_final", "id": "cfgBracketFinal"}];
+function bracketTarget_v2057(m=null,cfg=settings) {
+  const rule=bracketRounds_v2058.find(r=>r.round===m?.round);
+  const n=Number((rule ? cfg?.[rule.key] : null) ?? cfg?.bracket_target_points ?? 25);
   return Number.isInteger(n) && n>=1 && n<=99 ? n : 25;
 }
 function bracketStarted_v2057(m) {
@@ -4786,7 +4788,7 @@ function renderBracketPointScoreboard_v1919(m) {
 
       <div class="center-controls center-controls-k center-controls-nochrono">
         <div class="mini-meta">T${m.court || '-'} · ${m.phase || ''}${m.round ? ' · ' + m.round : ''}</div>
-        <div class="mini-meta mini-meta-rule">Match en ${bracketTarget_v2057()} points</div>
+        <div class="mini-meta mini-meta-rule">Match en ${bracketTarget_v2057(m)} points</div>
         ${matchPointHtml_v2045(m)}
         ${locked ? lockedMatchHtml(m) : `<button class="danger finish-btn finish-btn-k" onclick="finishMatch(${m.id})">Terminer le match</button>`}
       </div>
@@ -5421,12 +5423,19 @@ async function saveSettings() {
   if(!payload.start_time || !Number.isInteger(payload.break_between_rounds)||payload.break_between_rounds<0||!Number.isInteger(payload.courts_count)||payload.courts_count<1||!Number.isInteger(payload.teams_count)||payload.teams_count<18||payload.teams_count>30){alert('Vérifie les paramètres généraux du tournoi.');return false;}
   const finalTarget=readNum('cfgBracketTarget');
   if(!Number.isInteger(finalTarget)||finalTarget<1||finalTarget>99){alert('Phases finales : indique un nombre entier de points entre 1 et 99.');return false;}
-  if(finalTarget!==bracketTarget_v2057()){
+  payload.bracket_target_points=finalTarget;
+  let bracketChanged=finalTarget!==bracketTarget_v2057();
+  for(const r of bracketRounds_v2058){
+    const target=readNum(r.id);
+    if(!Number.isInteger(target)||target<1||target>99){alert('Phases finales : indique un nombre entier de points entre 1 et 99 pour chaque tour.');return false;}
+    payload[r.key]=target;
+    if(target!==bracketTarget_v2057({round:r.round}))bracketChanged=true;
+  }
+  if(bracketChanged){
     const fresh=await client.from('matches').select('*');
     if(fresh.error){alert('Impossible de vérifier les phases finales : '+fresh.error.message);return false;}
     if((fresh.data||[]).some(bracketStarted_v2057)){alert('Les phases finales ont déjà commencé : leur nombre de points ne peut plus être modifié.');return false;}
   }
-  payload.bracket_target_points=finalTarget;
   const changed=[];
   for(const phase of ['Brassage 1','Brassage 2']) {
     const b2=isB2_v2056(phase), suffix=b2?'2':'';
@@ -6850,6 +6859,7 @@ window.renderAdmin=renderAdmin=function(){
   }
   document.getElementById('cfgRoundBreak').value=settings.break_between_rounds??15;
   document.getElementById('cfgBracketTarget').value=bracketTarget_v2057();
+  for(const r of bracketRounds_v2058)document.getElementById(r.id).value=bracketTarget_v2057({round:r.round});
   refreshBrassageConfig_v2037();
 };
 const renderPlanningBefore_v2037=renderPlanning;
@@ -7412,7 +7422,7 @@ window.CSM_BUILD = 'v20.47-protection-saisies-admin';
     try{
       // Les sauvegardes antérieures à la V20.50 ne contiennent pas le verrou de session.
       // Une restauration ne doit jamais réactiver une ancienne session d'arbitrage.
-      const targetForRestore={...restoreTarget,settings:restoreTarget.settings.map(r=>({...r,bracket_target_points:r.bracket_target_points??25,brassage2_mode:r.brassage2_mode??r.brassage_mode??'time',brassage2_target_points:r.brassage2_target_points??r.brassage_target_points??15,brassage2_win_by_two:r.brassage2_win_by_two??r.brassage_win_by_two??false,brassage2_duration:r.brassage2_duration??r.match_duration??12,brassage2_break:r.brassage2_break??r.break_duration??3})),matches:restoreTarget.matches.map(m=>({...m,ref_session_id:null,point_actions:{}}))};
+      const targetForRestore={...restoreTarget,settings:restoreTarget.settings.map(r=>({...r,bracket_target_points:r.bracket_target_points??25,bracket_target_barrage:r.bracket_target_barrage??null,bracket_target_eighth:r.bracket_target_eighth??null,bracket_target_quarter:r.bracket_target_quarter??null,bracket_target_semi:r.bracket_target_semi??null,bracket_target_third:r.bracket_target_third??null,bracket_target_final:r.bracket_target_final??null,brassage2_mode:r.brassage2_mode??r.brassage_mode??'time',brassage2_target_points:r.brassage2_target_points??r.brassage_target_points??15,brassage2_win_by_two:r.brassage2_win_by_two??r.brassage_win_by_two??false,brassage2_duration:r.brassage2_duration??r.match_duration??12,brassage2_break:r.brassage2_break??r.break_duration??3})),matches:restoreTarget.matches.map(m=>({...m,ref_session_id:null,point_actions:{}}))};
       const response=await client.rpc('csm_restore_tournament_v2049',{p_target:targetForRestore,p_expected:before,p_code:secret});
       if(response.error)throw new Error(response.error.message||'Réponse serveur en erreur');
       if(!response.data || response.data.restored!==true)throw new Error('Confirmation du serveur manquante.');
@@ -7773,3 +7783,5 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
   window.CSM_BUILD='v20.57.1-affichage-brassages';
 
 })();
+
+window.CSM_BUILD="v20.58-points-par-tour";
