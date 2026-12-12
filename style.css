@@ -3331,3 +3331,8 @@ th,
 .import-preview table{border-collapse:collapse;width:100%;min-width:550px}.import-preview td,.import-preview th{padding:6px;border-bottom:1px solid #e5e7eb;text-align:left}.import-preview th{position:sticky;top:0;background:#f1f5f9}.import-preview input[type=checkbox]{width:auto}.import-preview input:not([type=checkbox]){min-width:160px}.import-preview select{min-width:100px}
 #teamImportStatus{font-weight:600;margin:0}.import-error{color:#a41625}
 @media(max-width:600px){.import-actions{justify-content:flex-start}.import-fields{grid-template-columns:1fr}#teamImportDialog .import-body{padding:10px}}
+
+/* v20.62 — code arbitre public dans la fiche équipe */
+.th-public-ref-code { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px; margin:0 0 12px; border:1px solid #e4c04b; border-radius:10px; background:#fff8df; color:#0b2854; }
+.th-public-ref-code span { font-size:14px; font-weight:700; }
+.th-public-ref-code strong { font-size:24px; font-variant-numeric:tabular-nums; letter-spacing:.12em; line-height:1.2; user-select:all; }

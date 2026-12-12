@@ -6809,7 +6809,10 @@ function refreshTeamHistory_v2029() {
   });
   const body = document.getElementById('teamHistoryBody');
   const previousScroll = body.scrollTop;
-  body.innerHTML = `<div class="team-history-stats">
+  const refCodes = buildTeamRefCodeMap(false);
+  const refCode = Object.prototype.hasOwnProperty.call(refCodes, name) ? refCodes[name] : '';
+  const publicCode = isValidRefCode(refCode) ? `<div class="th-public-ref-code" aria-label="Code arbitre de l’équipe"><span>Code arbitre</span><strong>${escapeHtml(refCode)}</strong></div>` : '';
+  body.innerHTML = publicCode + `<div class="team-history-stats">
     <div><strong>${rows.filter(r=>r.done).length}</strong><span>Joués</span></div>
     <div class="th-stat-win"><strong>${count('win')}</strong><span>Victoires</span></div>
     <div class="th-stat-loss"><strong>${count('loss')}</strong><span>Défaites</span></div>
