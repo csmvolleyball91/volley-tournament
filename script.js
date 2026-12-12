@@ -2402,13 +2402,12 @@ async function adminResetPromptFlow() {
     winner: null,
     status: 'pending',
     started_at: null,
-    completed_at: null
+    completed_at: null,
+    ref_session_id: null
   };
 
-  let result = await client.from('matches').update(payload).eq('id', m.id);
-  if (result.error) {
-    result = await client.from('matches').update({ score_a: 0, score_b: 0, winner: null, status: 'pending' }).eq('id', m.id);
-  }
+  let result = await client.from('matches').update(payload).eq('id', m.id).eq('status',m.status).select('id').maybeSingle();
+  if (!result.error && !result.data) return alert('Le match a changé. Actualise et réessaie.');
   if (result.error) return alert('Erreur reset match : ' + result.error.message);
 
   clearMatchRuntimeLocalState(m.id);
@@ -7360,7 +7359,10 @@ window.CSM_BUILD = 'v20.47-protection-saisies-admin';
     const secret=code.value.trim(), restoreTarget=target, before=expected;
     lock(true);code.value='';word.value='';tell('Restauration transactionnelle en cours…','busy');
     try{
-      const response=await client.rpc('csm_restore_tournament_v2049',{p_target:restoreTarget,p_expected:before,p_code:secret});
+      // Les sauvegardes antérieures à la V20.50 ne contiennent pas le verrou de session.
+      // Une restauration ne doit jamais réactiver une ancienne session d'arbitrage.
+      const targetForRestore={...restoreTarget,matches:restoreTarget.matches.map(m=>({...m,ref_session_id:null}))};
+      const response=await client.rpc('csm_restore_tournament_v2049',{p_target:targetForRestore,p_expected:before,p_code:secret});
       if(response.error)throw new Error(response.error.message||'Réponse serveur en erreur');
       if(!response.data || response.data.restored!==true)throw new Error('Confirmation du serveur manquante.');
       clearAllVolleyLocalStorage_v173x();
@@ -7384,19 +7386,23 @@ window.CSM_BUILD = 'v20.47-protection-saisies-admin';
 
 
 /* v20.48.1 — Sélecteur de reset défilant, toutes phases, lecture paginée. */
-async function chooseResetMatch_v20481() {
+async function chooseResetMatch_v20481(manage=false) {
   const dialog=document.getElementById('adminResetDialog');
   if (!dialog || dialog.open || !adminUnlocked || currentSection !== 'admin') return null;
   const phase=document.getElementById('adminResetPhaseFilter'), status=document.getElementById('adminResetStatusFilter'), search=document.getElementById('adminResetSearch'), results=document.getElementById('adminResetResults'), count=document.getElementById('adminResetCount');
   const close=document.getElementById('adminResetClose'), cancel=document.getElementById('adminResetCancel');
   let rows=[], selected=null, alive=true;
+  document.getElementById('adminResetTitle').textContent=manage?'Gérer un match en cours':'Reset match sécurisé';
+  document.getElementById('adminResetIntro').textContent=manage?'Sélectionne le match à débloquer. Le score reste intact tant que tu ne le modifies pas.':'Attention : le reset efface le score du match choisi et le remet à jouer.';
+  status.hidden=manage;
+  status.parentElement.hidden=manage;
   const key=m=>isLiveMatchStatus(m)?'live':isDoneMatch(m)?'done':'pending';
   const label=m=>({live:'En cours',done:'Terminé',pending:'À jouer'})[key(m)];
   const order={live:0,pending:1,done:2};
   const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   function render(){
     const q=norm(search.value).trim();
-    const visible=rows.filter(m=>(phase.value==='all'||m.phase===phase.value)&&(status.value==='all'||key(m)===status.value)&&(!q||norm([m.id,m.phase,m.bracket,m.round,'Terrain '+m.court,m.team_a,m.team_b].join(' ')).includes(q)));
+    const visible=rows.filter(m=>(!manage||key(m)==='live')&&(phase.value==='all'||m.phase===phase.value)&&(status.value==='all'||key(m)===status.value)&&(!q||norm([m.id,m.phase,m.bracket,m.round,'Terrain '+m.court,m.team_a,m.team_b].join(' ')).includes(q)));
     count.textContent=`${visible.length} / ${rows.length} matchs · ${rows.filter(m=>key(m)==='live').length} en cours`;
     results.replaceChildren();
     for(const m of visible){
@@ -7405,7 +7411,7 @@ async function chooseResetMatch_v20481() {
       button.onclick=()=>{if(!adminUnlocked||currentSection!=='admin'){dialog.close();return;}selected=m;dialog.close();};
       results.append(button);
     }
-    if(!visible.length)results.textContent='Aucun match ne correspond aux filtres.';
+    if(!visible.length)results.textContent=manage?'Aucun match en cours correspondant aux filtres.':'Aucun match ne correspond aux filtres.';
   }
   const closed=new Promise(resolve=>dialog.addEventListener('close',()=>{alive=false;resolve(selected);},{once:true}));
   close.onclick=cancel.onclick=()=>dialog.close();
@@ -7429,7 +7435,7 @@ async function chooseResetMatch_v20481() {
       if(!alive)return;
       rows.sort((a,b)=>order[key(a)]-order[key(b)]||String(a.phase||'').localeCompare(String(b.phase||''))||Number(a.court||999)-Number(b.court||999)||Number(a.match_order||0)-Number(b.match_order||0)||Number(a.id)-Number(b.id));
       for(const value of [...new Set(rows.map(m=>m.phase).filter(Boolean))].sort())phase.add(new Option(value,value));
-      status.value=rows.some(m=>key(m)==='live')?'live':'all';
+      status.value=manage||rows.some(m=>key(m)==='live')?'live':'all';
       phase.disabled=status.disabled=search.disabled=false;render();
     }catch(e){if(alive){results.replaceChildren();count.textContent='Impossible de charger la liste : '+(e.message||e);}}
   })();
@@ -7437,3 +7443,127 @@ async function chooseResetMatch_v20481() {
 }
 
 window.CSM_BUILD = 'v20.49-restauration-tournoi';
+
+/* v20.50 — Session d'arbitrage partagée, reprise Admin et validation atomique. */
+(function initMatchOwnership_v2050(){
+  const key=id=>'volley_ref_session_v2050_'+id;
+  const busy=new Set();
+  const find=id=>(matches||[]).find(m=>String(m.id)===String(id));
+  const num=(m,side)=>Number(m['score_'+side]??0);
+  const read=id=>{try{return JSON.parse(localStorage.getItem(key(id))||'null');}catch(_){return null;}};
+  function sessionMatches(m){const s=m&&read(m.id);return !!(m&&m.status==='live'&&m.ref_session_id&&s&&s.token===m.ref_session_id);}
+  function save(m,token,code,admin=false){
+    // La session suit cet appareil, même après actualisation. Pas de code Admin stocké.
+    localStorage.setItem(key(m.id),JSON.stringify({token,admin}));
+    setLocalMatchSession(m.id,code);
+    if(!read(m.id)||read(m.id).token!==token)throw new Error('Stockage local indisponible : utilise la reprise Admin sur un autre appareil.');
+  }
+  const ballBefore=serviceBall;
+  serviceBall=function(m,side){
+    // Historique des services local : après un transfert, ne pas inventer l'équipe au service.
+    if(m&&m.status==='live'&&m.ref_session_id&&!getServiceHistory(m.id).length)return '';
+    return ballBefore(m,side);
+  };
+  const clearBefore=clearLocalMatchSession;
+  clearLocalMatchSession=function(id){if(id!=null)try{localStorage.removeItem(key(id));}catch(_){};return clearBefore(id);};
+  hasLocalMatchSession=function(id){return sessionMatches(find(id));};
+  canEditMatch=function(m){return sessionMatches(m)&&(read(m.id).admin===true||validateCodeForMatch(m,codeForMatch(m)));};
+  lockedMatchHtml=function(m){return `<div class="locked-box">🔒 Saisie verrouillée<br><span>Arbitre : <b>${escapeHtml(m.referee_team||'—')}</b></span><br><span>Pour débloquer ce match, utilise Admin → Gérer un match en cours.</span></div>`;};
+  const readStartBefore=readAnyStartedAtForMatch;
+  readAnyStartedAtForMatch=function(m){if(m&&Object.hasOwn(m,'ref_session_id')&&m.status==='live')return m.started_at||'';return readStartBefore(m);};
+  const warnBefore=maybeWarnChronoEnded;
+  maybeWarnChronoEnded=function(m){if(canEditMatch(m))return warnBefore(m);};
+  async function fresh(id){const r=await client.from('matches').select('*').eq('id',id).single();if(r.error||!r.data)throw new Error(r.error?.message||'Match introuvable.');if(!Object.hasOwn(r.data,'ref_session_id'))throw new Error('Migration SQL V20.50 manquante.');return r.data;}
+  function filterValue(q,col,value){return value==null?q.is(col,null):q.eq(col,value);}
+  async function cas(m,payload){
+    let q=client.from('matches').update(payload).eq('id',m.id).eq('status',m.status);
+    for(const c of ['ref_session_id','score_a','score_b','started_at','team_a','team_b'])q=filterValue(q,c,m[c]);
+    const r=await q.select('*').maybeSingle();
+    if(r.error)throw new Error(r.error.message);
+    if(!r.data)throw new Error('Le match a changé ou la session a été reprise. Actualise avant de réessayer.');
+    return r.data;
+  }
+  function assertOwner(m){if(!canEditMatch(m))throw new Error('Cette session d’arbitrage a été reprise ou le match est terminé.');}
+  function token(){return crypto.randomUUID();}
+  async function guarded(id,fn){const k=String(id);if(busy.has(k))return;busy.add(k);try{return await fn();}catch(e){alert(e.message||String(e));try{await loadData();}catch(_){};}finally{busy.delete(k);}}
+  function clearRuntime(m){clearMatchRuntimeLocalState(m.id);if(String(activeScoreMatchId)===String(m.id))activeScoreMatchId=null;}
+  launchMatch=async function(id){return guarded(id,async()=>{
+    const m=await fresh(id);
+    if(m.status==='live'){if(canEditMatch(m)){activeScoreMatchId=m.id;await loadData();return;}throw new Error('Match déjà en cours. Utilise Admin → Gérer un match en cours.');}
+    if(m.status!=='pending'||isArchivedMatch_v173y(m)||!m.team_a||!m.team_b||[m.team_a,m.team_b].includes('À définir'))throw new Error('Match non disponible.');
+    // Le verrouillage atomique des terrains reste une évolution distincte (n°2).
+    const court=await client.from('matches').select('id').eq('court',m.court).eq('status','live').neq('id',m.id).limit(1);
+    if(court.error)throw new Error(court.error.message);if(court.data?.length)throw new Error('Terrain déjà occupé.');
+    const code=askRefCodeForMatch(m);if(!code)return;
+    const check=await client.from('matches').select('id').eq('court',m.court).eq('status','live').neq('id',m.id).limit(1);
+    if(check.error||check.data?.length)throw new Error(check.error?.message||'Terrain déjà occupé.');
+    const t=token(),payload={status:'live',ref_session_id:t};
+    if(isBracketMatch(m)){const r=teamNameFromRefCode(code);if(r)payload.referee_team=r;}
+    const updated=await cas(m,payload);
+    clearRuntime(m);try{saveServiceHistory(m.id,[]);}catch(_){};save(updated,t,code);activeScoreMatchId=m.id;await loadData();
+  });};
+  openLiveMatch=function(id){return guarded(id,async()=>{const m=await fresh(id);assertOwner(m);activeScoreMatchId=m.id;await loadData();});};
+  startMatchChrono=async function(id){return guarded(id,async()=>{const m=await fresh(id);assertOwner(m);if(!isTimedScoreMatch_v1919(m)||m.started_at)return;const t=new Date().toISOString();await cas(m,{started_at:t});saveLocalStartedTime(m.id,t);await loadData();});};
+  changePoint=async function(id,side,delta){return guarded(id,async()=>{
+    if(!['a','b'].includes(side)||![-1,1].includes(delta))return;
+    const m=await fresh(id);assertOwner(m);
+    const a=num(m,'a'),b=num(m,'b');
+    if(delta>0&&isPointsBrassage_v2037(m)&&pointsReached_v2038(a,b))return;
+    if(delta<0&&num(m,side)<=0)return;
+    const nextA=a+(side==='a'?delta:0),nextB=b+(side==='b'?delta:0);
+    const payload={score_a:nextA,score_b:nextB};
+    // Préserve le comportement historique : premier point avant lancement manuel démarre le chrono.
+    if(isTimedScoreMatch_v1919(m)&&!m.started_at)payload.started_at=new Date().toISOString();
+    await cas(m,payload);if(payload.started_at)saveLocalStartedTime(m.id,payload.started_at);
+    try{syncServiceHistoryAfterPoint(m,side,delta,nextA,nextB);}catch(_){};await loadData();
+  });};
+  addPoint=function(id,side){return changePoint(id,side,1);};
+  undoPoint=function(id){const m=find(id);if(m)return changePoint(id,num(m,'a')>=num(m,'b')?'a':'b',-1);};
+  function finalError(m,a,b){if(![a,b].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=2147483647))return 'Saisis deux scores entiers positifs ou nuls.';return validateFinalScore({...m,score_a:a,score_b:b});}
+  async function finish(m,a,b){
+    assertOwner(m);const invalid=finalError(m,a,b);if(invalid)throw new Error(invalid);
+    const result=await client.rpc('csm_finish_match_v2050',{p_id:m.id,p_session:m.ref_session_id,p_old_a:num(m,'a'),p_old_b:num(m,'b'),p_a:a,p_b:b});
+    if(result.error||result.data?.finished!==true)throw new Error(result.error?.message||'Validation non confirmée.');
+    clearRuntime(m);saveLocalCompletedTime(m.id,result.data.completed_at);await loadData();
+  }
+  finishMatch=async function(id){return guarded(id,async()=>{const m=await fresh(id);assertOwner(m);const a=num(m,'a'),b=num(m,'b'),invalid=finalError(m,a,b);if(invalid)throw new Error(invalid);if(!confirm(`Confirmer le score ?\n${m.team_a} ${a} – ${b} ${m.team_b}`))return;await finish(m,a,b);proposeNextMatchAfterFinish(m);});};
+  // Reprise : aucun effacement du score ni du chronomètre. L'ancien jeton ne peut plus écrire.
+  async function take(m){const wasLocal=sessionMatches(m);const t=token();const updated=await cas(m,{ref_session_id:t});clearRuntime(m);if(!wasLocal)try{saveServiceHistory(m.id,[]);}catch(_){};save(updated,t,'',true);activeScoreMatchId=m.id;if(updated.started_at)saveLocalStartedTime(m.id,updated.started_at);return updated;}
+  const dialog=document.getElementById('adminLiveDialog');
+  let selected=null,working=false;
+  const el=id=>document.getElementById(id);
+  const buttons=['adminLiveTake','adminLiveFinish','adminLiveCorrect','adminLiveReset','adminLiveClose','adminLiveCancel'];
+  function setWorking(v){working=v;buttons.forEach(id=>el(id).disabled=v);el('adminLiveScoreA').disabled=v;el('adminLiveScoreB').disabled=v;}
+  function paint(m){selected=m;el('adminLiveMeta').textContent=`${m.phase} · ${m.round||m.pool||''} · Terrain ${m.court||'—'} · Arbitre : ${m.referee_team||'libre'}`;el('adminLiveA').textContent=m.team_a;el('adminLiveB').textContent=m.team_b;el('adminLiveScoreA').value=num(m,'a');el('adminLiveScoreB').value=num(m,'b');}
+  window.adminManageLive_v2050=async function(){
+    if(!adminUnlocked||currentSection!=='admin'||working||dialog.open)return;
+    if(!window.adminDraftCanRestore_v2049?.())return alert('Enregistre ou annule les saisies Admin avant de gérer un match.');
+    const choice=await chooseResetMatch_v20481(true);if(!choice||!adminUnlocked||currentSection!=='admin')return;
+    try{const m=await fresh(choice.id);if(m.status!=='live')throw new Error('Ce match n’est plus en cours.');paint(m);el('adminLiveStatus').textContent='';dialog.showModal();}catch(e){alert(e.message||e);}
+  };
+  el('adminLiveClose').onclick=el('adminLiveCancel').onclick=()=>{if(!working)dialog.close();};
+  dialog.addEventListener('cancel',e=>{if(working)e.preventDefault();});
+  async function action(kind){
+    if(working||!selected||!adminUnlocked||currentSection!=='admin')return;
+    if(!window.adminDraftCanRestore_v2049?.())return alert('Enregistre ou annule les saisies Admin.');
+    const aInput=el('adminLiveScoreA'),bInput=el('adminLiveScoreB');
+    const a=kind==='correct'?(aInput.value===''?NaN:Number(aInput.value)):num(selected,'a');
+    const b=kind==='correct'?(bInput.value===''?NaN:Number(bInput.value)):num(selected,'b');
+    setWorking(true);el('adminLiveStatus').textContent='Vérification du match…';
+    try{
+      const m=await fresh(selected.id);
+      if(m.status!=='live')throw new Error('Ce match n’est plus en cours.');
+      if(['ref_session_id','score_a','score_b','started_at','team_a','team_b'].some(c=>m[c]!==selected[c])){paint(m);throw new Error('Le match a changé. Vérifie les scores actualisés et recommence.');}
+      if(kind==='finish'||kind==='correct'){const invalid=finalError(m,a,b);if(invalid)throw new Error(invalid);}
+      const message=kind==='reset'?'Réinitialiser à 0–0 ? Le score et le chrono seront perdus.':kind==='take'?`Reprendre le contrôle du match à ${a}–${b} ? L’ancien appareil sera verrouillé.`:`Valider ${m.team_a} ${a} – ${b} ${m.team_b} ?`;
+      if(!confirm(message)){el('adminLiveStatus').textContent='Action annulée.';return;}
+      if(kind==='reset'){await cas(m,{score_a:0,score_b:0,status:'pending',winner:null,started_at:null,completed_at:null,ref_session_id:null});clearRuntime(m);await loadData();dialog.close();return;}
+      const owned=await take(m);selected=owned;
+      if(kind==='take'){await loadData();dialog.close();show('score');return;}
+      await finish(owned,a,b);dialog.close();
+    }catch(e){el('adminLiveStatus').textContent=(e.message||e)+' Si la reprise a réussi, le match reste accessible sur cet appareil.';try{const m=await fresh(selected.id);if(m.status==='live')paint(m);await loadData();}catch(_){};}
+    finally{setWorking(false);}
+  }
+  el('adminLiveTake').onclick=()=>action('take');el('adminLiveFinish').onclick=()=>action('finish');el('adminLiveCorrect').onclick=()=>action('correct');el('adminLiveReset').onclick=()=>action('reset');
+  window.CSM_BUILD='v20.50-reprise-arbitrage';
+})();

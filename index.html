@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_49">
+  <link rel="stylesheet" href="style.css?v=20_50">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -193,6 +193,7 @@
       <div id="adminPromptTools" class="admin-prompt-tools">
         <button class="admin-big-action danger" onclick="adminForfeitPromptFlow()">Forfait avec score choisi</button>
         <button class="admin-big-action" onclick="adminResetPromptFlow()">Reset match sécurisé</button>
+        <button type="button" class="admin-big-action" onclick="adminManageLive_v2050()">Gérer un match en cours</button>
         <button class="admin-big-action pause" onclick="adminPausePromptFlow()">Pause tournoi</button>
       </div>
 
@@ -316,13 +317,28 @@
   <dialog id="adminResetDialog" aria-labelledby="adminResetTitle">
     <header class="team-history-header"><div><p class="team-history-kicker">Administration</p><h2 id="adminResetTitle">Reset match sécurisé</h2></div><button type="button" class="team-history-close" id="adminResetClose" aria-label="Fermer">×</button></header>
     <div class="admin-reset-body">
-      <p class="small">Attention : le reset efface le score du match choisi et le remet à jouer. Pour un match en cours, demande d’abord à l’arbitre de quitter la saisie.</p>
+      <p id="adminResetIntro" class="small">Attention : le reset efface le score du match choisi et le remet à jouer. Pour un match en cours, demande d’abord à l’arbitre de quitter la saisie.</p>
       <div class="admin-reset-filters"><label>Statut<select id="adminResetStatusFilter"><option value="all">Tous les statuts</option><option value="live">En cours</option><option value="pending">À jouer</option><option value="done">Terminés</option></select></label><label>Phase<select id="adminResetPhaseFilter"></select></label></div>
       <label>Rechercher un match<input id="adminResetSearch" type="search" placeholder="Équipe, terrain, tour, numéro…"></label>
       <p id="adminResetCount" role="status" aria-live="polite"></p>
       <div id="adminResetResults"></div>
     </div>
     <footer class="team-history-footer"><button type="button" id="adminResetCancel">Fermer sans modifier</button></footer>
+  </dialog>
+
+  <dialog id="adminLiveDialog" aria-labelledby="adminLiveTitle">
+    <header class="team-history-header"><div><p class="team-history-kicker">Administration · arbitrage</p><h2 id="adminLiveTitle">Débloquer un match</h2></div><button type="button" class="team-history-close" id="adminLiveClose" aria-label="Fermer">×</button></header>
+    <div class="admin-reset-body">
+      <p id="adminLiveMeta" class="small"></p>
+      <div class="admin-live-scores"><label><span id="adminLiveA"></span><input id="adminLiveScoreA" type="number" min="0" step="1"></label><label><span id="adminLiveB"></span><input id="adminLiveScoreB" type="number" min="0" step="1"></label></div>
+      <p class="small">Reprendre le contrôle conserve le score enregistré et le chrono serveur. Terminer applique les règles de score de la phase. Les champs ci-dessus servent uniquement à corriger et valider.</p>
+      <button type="button" id="adminLiveTake" class="admin-primary">Reprendre le contrôle sur cet appareil</button>
+      <button type="button" id="adminLiveFinish" class="admin-primary">Terminer avec le score actuel</button>
+      <button type="button" id="adminLiveCorrect" class="admin-primary">Corriger et valider le score</button>
+      <button type="button" id="adminLiveReset" class="danger">Réinitialiser le match à 0–0</button>
+      <p id="adminLiveStatus" role="status" aria-live="polite"></p>
+    </div>
+    <footer class="team-history-footer"><button type="button" id="adminLiveCancel">Fermer</button></footer>
   </dialog>
 
   <dialog id="teamHistoryDialog" aria-labelledby="teamHistoryTitle">
@@ -338,6 +354,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_49"></script>
+  <script src="script.js?v=20_50"></script>
 </body>
 </html>
