@@ -3318,3 +3318,16 @@ th,
 #teamsAdmin .arrival-label input[hidden]{display:none!important;}
 #teamsAdmin .absence-button {grid-column:2 / -1;justify-self:start;font-size:12px;padding:5px 9px;min-height:30px;background:transparent;color:#9f1239;border:1px solid #e5b3b9;border-radius:6px;}
 #teamsAdmin .absence-button:disabled {opacity:.45;}
+
+/* v20.61 import inscriptions */
+.import-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+#teamImportDialog{width:min(920px,95vw);max-height:92dvh;border:0;border-radius:16px;padding:0;box-shadow:0 12px 50px #0005;color:#182640;background:white}
+#teamImportDialog::backdrop{background:#0007}
+#teamImportDialog .import-body{display:grid;gap:12px;padding:16px;overflow:auto;max-height:65dvh}
+.import-body label{display:grid;gap:5px;font-weight:600;min-width:0}
+.import-body input,.import-body select,.import-body textarea{width:100%;min-width:0;box-sizing:border-box;color:#182640;background:#fff;border:1px solid #cbd5e1;border-radius:7px;padding:8px}
+.import-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.import-preview{overflow:auto;max-height:36vh;border:1px solid #dce3ee;border-radius:8px}
+.import-preview table{border-collapse:collapse;width:100%;min-width:550px}.import-preview td,.import-preview th{padding:6px;border-bottom:1px solid #e5e7eb;text-align:left}.import-preview th{position:sticky;top:0;background:#f1f5f9}.import-preview input[type=checkbox]{width:auto}.import-preview input:not([type=checkbox]){min-width:160px}.import-preview select{min-width:100px}
+#teamImportStatus{font-weight:600;margin:0}.import-error{color:#a41625}
+@media(max-width:600px){.import-actions{justify-content:flex-start}.import-fields{grid-template-columns:1fr}#teamImportDialog .import-body{padding:10px}}

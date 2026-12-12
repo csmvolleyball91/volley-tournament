@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_60">
+  <link rel="stylesheet" href="style.css?v=20_61">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -313,7 +313,7 @@
             <p class="eyebrow dark">Équipes</p>
             <h3>Équipes et pointage des arrivées</h3>
           </div>
-          <button onclick="saveTeams()">Sauvegarder noms et niveaux</button>
+          <div class="import-actions"><button type="button" id="teamImportOpen">Importer HelloAsso / Excel</button><button onclick="saveTeams()">Sauvegarder noms et niveaux</button></div>
         </div>
         <p class="small">Tu peux modifier ici les noms et niveaux des équipes. Les changements seront pris en compte au prochain reset / génération du Brassage 1.</p>
         <div id="teamsAdmin" class="admin-list-panel"></div>
@@ -372,6 +372,18 @@
     <footer class="team-history-footer"><button type="button" id="adminLiveCancel">Fermer</button></footer>
   </dialog>
 
+  <dialog id="teamImportDialog" aria-labelledby="teamImportTitle">
+    <header class="team-history-header"><div><p class="team-history-kicker">Administration · inscriptions</p><h2 id="teamImportTitle">Importer des équipes</h2></div><button type="button" id="teamImportClose" aria-label="Fermer">×</button></header>
+    <div class="team-history-body import-body">
+      <p>Exporte les inscriptions HelloAsso en Excel ou CSV. Sélectionne les colonnes, vérifie les lignes et les niveaux avant de confirmer. Une ligne par équipe.</p>
+      <label>Fichier Excel (.xlsx) ou CSV<input type="file" id="teamImportFile" accept=".xlsx,.csv,.tsv,.txt"></label>
+      <label>Ou colle les cellules depuis Excel<textarea id="teamImportPaste" rows="3" placeholder="Nom équipe&#10;Mennecy 1&#10;Les Titans"></textarea></label><button type="button" id="teamImportReadPaste">Lire les cellules collées</button>
+      <div class="import-fields"><label>Feuille<select id="teamImportSheet"></select></label><label>Ligne des titres<input type="number" id="teamImportHeader" min="1" value="1"></label><label>Colonne du nom<select id="teamImportName"></select></label><label>Colonne du niveau<select id="teamImportLevel"></select></label></div>
+      <div class="import-preview"><table><thead><tr><th>Importer</th><th>Ligne</th><th>Nom de l’équipe</th><th>Niveau retenu</th><th>Niveau d’origine</th></tr></thead><tbody id="teamImportPreview"></tbody></table></div>
+      <p id="teamImportStatus" role="status" aria-live="polite"></p>
+      <p class="small">Vérifie les annulations et doublons dans l’export HelloAsso. Les données de paiement et les coordonnées ne sont pas importées.</p>
+    </div><footer class="team-history-footer"><button type="button" id="teamImportApply" disabled>Confirmer l’import</button></footer>
+  </dialog>
   <dialog id="teamHistoryDialog" aria-labelledby="teamHistoryTitle">
     <header class="team-history-header">
       <div><p class="team-history-kicker">Historique des matchs</p><h2 id="teamHistoryTitle"></h2></div>
@@ -385,6 +397,7 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_60"></script>
+  <script src="script.js?v=20_61"></script>
+  <script src="team-import.js?v=20_61"></script>
 </body>
 </html>
