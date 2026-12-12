@@ -7227,3 +7227,84 @@ window.CSM_BUILD = 'v20.46-saisie-match';
   paint();
 })();
 window.CSM_BUILD = 'v20.47-protection-saisies-admin';
+
+/* v20.48 — Export en lecture seule des tables du tournoi, indépendant du cache local. */
+(function initTournamentBackup_v2048() {
+  const button = document.getElementById('adminBackupDownload');
+  const status = document.getElementById('adminBackupStatus');
+  if (!button || !status) return;
+  const tables = ['settings', 'teams', 'matches'];
+  const pageSize = 250;
+  let busy = false;
+  const allowed = () => adminUnlocked && currentSection === 'admin';
+  function requireAdmin() {
+    if (!allowed()) throw new Error('Export annulé : mode Admin quitté.');
+  }
+  function canonical(value) {
+    if (Array.isArray(value)) return value.map(canonical);
+    if (value !== null && typeof value === 'object') {
+      return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
+    }
+    return value;
+  }
+  async function readTable(table) {
+    const rows = [], ids = new Set();
+    let total = null;
+    do {
+      requireAdmin();
+      const {data, error, count} = await client.from(table).select('*', {count:'exact'}).order('id', {ascending:true}).range(rows.length, rows.length + pageSize - 1);
+      requireAdmin();
+      if (error) throw new Error(`Lecture ${table} impossible : ${error.message}`);
+      if (!Array.isArray(data) || !Number.isSafeInteger(count) || count < 0) throw new Error(`Lecture ${table} incomplète.`);
+      if (total === null) total = count;
+      if (count !== total || rows.length + data.length > total || (!data.length && rows.length < total)) throw new Error(`Données ${table} modifiées pendant la lecture. Réessaie lorsque le tournoi est stable.`);
+      for (const row of data) {
+        if (row.id == null || ids.has(String(row.id))) throw new Error(`Identifiants ${table} incohérents. Export annulé.`);
+        ids.add(String(row.id)); rows.push(row);
+      }
+    } while (rows.length < total);
+    return rows;
+  }
+  async function readSnapshot() {
+    const snapshot = {};
+    for (const table of tables) snapshot[table] = await readTable(table);
+    if (!snapshot.settings.some(row => String(row.id) === '1')) throw new Error('Configuration principale du tournoi introuvable.');
+    return snapshot;
+  }
+  function download(payload) {
+    const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `CSM_tournoi_sauvegarde_${payload.exported_at.replace(/[:.]/g,'-')}.json`;
+    try { document.body.appendChild(link); link.click(); }
+    finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000); }
+  }
+  button.addEventListener('click', async () => {
+    if (busy || !allowed()) return;
+    busy = true; button.disabled = true;
+    status.dataset.state = 'busy';
+    status.textContent = 'Lecture des données enregistrées dans Supabase…';
+    try {
+      const first = await readSnapshot();
+      status.textContent = 'Vérification de la stabilité des données…';
+      const second = await readSnapshot();
+      requireAdmin();
+      if (JSON.stringify(canonical(first)) !== JSON.stringify(canonical(second))) throw new Error('Les données ont changé pendant la sauvegarde. Réessaie entre deux matchs.');
+      const counts = Object.fromEntries(tables.map(table => [table, second[table].length]));
+      const payload = {
+        format:'csm-volley-tournament-backup', schema_version:1,
+        app_version:window.CSM_BUILD, exported_at:new Date().toISOString(),
+        consistency:'two_identical_reads_non_transactional',
+        scope:'supabase_rows_visible_to_current_client', counts, tables:second
+      };
+      download(payload);
+      status.dataset.state = 'success';
+      status.textContent = `Téléchargement lancé : ${counts.teams} équipes, ${counts.matches} matchs (archives comprises), ${counts.settings} ligne(s) de configuration. Vérifie le fichier dans tes téléchargements.`;
+    } catch (e) {
+      status.dataset.state = 'error';
+      status.textContent = `Sauvegarde non créée : ${e.message || e}`;
+    } finally { busy = false; button.disabled = false; }
+  });
+})();
+window.CSM_BUILD = 'v20.48-sauvegarde-tournoi';

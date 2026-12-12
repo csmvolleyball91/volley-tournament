@@ -3267,3 +3267,10 @@ th,
 .admin-draft-notice.admin-draft-conflict {background:#fff0ed;border-color:#b91c1c;color:#991b1b;}
 .admin-draft-field {outline:2px solid #d6a829!important;outline-offset:1px;}
 .admin-draft-field-conflict {outline-color:#b91c1c!important;}
+
+/* v20.48 — Sauvegarde du tournoi */
+.admin-backup-status:empty { display: none; }
+.admin-backup-status { margin-top: 12px; overflow-wrap: anywhere; font-weight: 700; }
+.admin-backup-status[data-state="error"] { color: #a61b1b; }
+.admin-backup-status[data-state="success"] { color: #166534; }
+#adminBackupDownload:disabled { opacity: .65; cursor: wait; }

@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_47">
+  <link rel="stylesheet" href="style.css?v=20_48">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -159,6 +159,19 @@
         <button type="button" id="adminDraftDiscard">Annuler les modifications</button>
       </div>
 
+      <article class="admin-card admin-card-wide" id="adminBackupCard">
+        <div class="admin-card-head">
+          <div>
+            <p class="eyebrow dark">Sécurité des données</p>
+            <h3>Sauvegarde du tournoi</h3>
+          </div>
+        </div>
+        <p class="small">Exporte les paramètres, équipes, présences, matchs, scores et tableaux enregistrés dans Supabase, y compris les archives. Idéalement, effectue la sauvegarde entre deux phases, lorsque les scores ne changent pas.</p>
+        <button type="button" class="admin-primary" id="adminBackupDownload">Télécharger la sauvegarde (.json)</button>
+        <p id="adminBackupStatus" class="small admin-backup-status" role="status" aria-live="polite"></p>
+        <p class="small">Fichier confidentiel : il contient notamment les codes d’arbitrage. Les saisies non enregistrées et les historiques conservés uniquement sur les téléphones ne sont pas inclus. La restauration n’est pas encore disponible.</p>
+      </article>
+
       <div id="adminPromptTools" class="admin-prompt-tools">
         <button class="admin-big-action danger" onclick="adminForfeitPromptFlow()">Forfait avec score choisi</button>
         <button class="admin-big-action" onclick="adminResetPromptFlow()">Reset match sécurisé</button>
@@ -295,6 +308,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_47"></script>
+  <script src="script.js?v=20_48"></script>
 </body>
 </html>
