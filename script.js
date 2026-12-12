@@ -429,7 +429,7 @@ function renderSubtitle() {
   const phaseLine = info
     ? `Phase en cours : ${info.phase} · début ${info.startLabel} · fin estimée ${info.endLabel}`
     : 'Phase en cours : aucun match à venir';
-  el.innerHTML = `${phaseLine}<br>${settings.teams_count} équipes · ${settings.courts_count} terrains`;
+  el.innerHTML = `${phaseLine}<br>${getTournamentTeamCount()} équipes · ${settings.courts_count} terrains`;
 }
 
 function currentPhaseInfo() {
@@ -1086,7 +1086,7 @@ function ensureAdminPriorityTools() {
 
 
 function poolLabelForTeamIndex(index, desiredCount) {
-  const sizes = poolSizesForCount(Number(desiredCount || getTournamentTeamCount()), Number(settings && settings.courts_count) || 6);
+  const sizes = poolSizesForCount(Number(desiredCount || registeredCount_v2060()), Number(settings && settings.courts_count) || 6);
   const poolNames = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
   let cursor = 0;
   for (let i = 0; i < sizes.length; i++) {
@@ -1100,7 +1100,7 @@ function defaultTeamNameByIndex(index) {
 }
 function teamRowForAdmin(index) {
   const existing = teams.find(t => Number(t.id) === Number(index));
-  const desired = getTournamentTeamCount();
+  const desired = registeredCount_v2060();
   return existing || { id:index, name:defaultTeamNameByIndex(index), level:'Loisir', initial_pool:poolLabelForTeamIndex(index, desired), __new:true };
 }
 
@@ -4337,13 +4337,13 @@ renderSubtitle = function() {
   if (!el) return;
   const phase = currentPhaseName();
   if (!phase || phase === 'Tournoi terminé') {
-    el.innerHTML = 'Phase en cours : aucun match à venir<br>' + settings.teams_count + ' équipes · ' + settings.courts_count + ' terrains';
+    el.innerHTML = 'Phase en cours : aucun match à venir<br>' + getTournamentTeamCount() + ' équipes · ' + settings.courts_count + ' terrains';
     return;
   }
   const startLabel = (settings && settings.start_time) ? settings.start_time : '09:30';
   const endLabel = headerEstimatedPhaseEnd_v1916(phase);
   el.innerHTML = 'Phase en cours : ' + phase + ' · début ' + startLabel + ' théorique · fin estimée ' + endLabel + '<br>' +
-    settings.teams_count + ' équipes · ' + settings.courts_count + ' terrains';
+    getTournamentTeamCount() + ' équipes · ' + settings.courts_count + ' terrains';
 };
 
 window.CSM_BUILD = 'v19.16-header-fin-estimee-dynamique';
@@ -4357,14 +4357,14 @@ function renderSubtitle_v1917_forced() {
   const phase = (typeof currentPhaseName === 'function') ? currentPhaseName() : '';
   if (!phase || phase === 'Tournoi terminé') {
     el.innerHTML = 'Phase en cours : aucun match à venir<br>' +
-      (settings.teams_count || '-') + ' équipes · ' + (settings.courts_count || '-') + ' terrains';
+      getTournamentTeamCount() + ' équipes · ' + (settings.courts_count || '-') + ' terrains';
     return;
   }
   const startLabel = (settings && settings.start_time) ? settings.start_time : '09:30';
   // IMPORTANT : même source que la carte "Fin estimée phase".
   const endLabel = (typeof estimatedPhaseEnd === 'function') ? estimatedPhaseEnd(phase) : '-';
   el.innerHTML = 'Phase en cours : ' + phase + ' · début ' + startLabel + ' théorique · fin estimée ' + endLabel + '<br>' +
-    (settings.teams_count || '-') + ' équipes · ' + (settings.courts_count || '-') + ' terrains';
+    getTournamentTeamCount() + ' équipes · ' + (settings.courts_count || '-') + ' terrains';
 }
 
 renderSubtitle = renderSubtitle_v1917_forced;
@@ -5076,16 +5076,16 @@ function teamText(name){
   const lvl = levelShort(teamLevel(name));
   return `${name || ''}${lvl ? ' ('+lvl+')' : ''}`;
 }
-function getTournamentTeamCount(){
-  const n = Number(settings && settings.teams_count);
-  return n && n > 0 ? n : teams.length;
-}
+function registeredCount_v2060(cfg=settings){const n=Number(cfg?.teams_count);return n>0?n:teams.length;}
+function registeredTeams_v2060(cfg=settings){return sortedTeams_v207().slice(0,registeredCount_v2060(cfg));}
+function absentCount_v2060(cfg=settings){return registeredTeams_v2060(cfg).filter(t=>t.absent===true).length;}
+function getTournamentTeamCount(){return registeredCount_v2060()-absentCount_v2060();}
 function activeTeams(){
   const count = getTournamentTeamCount();
   return [...teams].sort((a,b)=>Number(a.id||0)-Number(b.id||0)).slice(0, count);
 }
 async function ensureConfiguredTeamsInDb(){
-  const desired = getTournamentTeamCount();
+  const desired = registeredCount_v2060();
   const existingIds = new Set((teams || []).map(t => Number(t.id)));
   const missing = [];
   for (let id = 1; id <= desired; id++) {
@@ -5104,7 +5104,7 @@ async function ensureConfiguredTeamsInDb(){
   return activeTeams();
 }
 function formatConfig_v2059(cfg=settings){
-  const n=Number(cfg?.teams_count??(teams.length||24)), courts=Number(cfg?.courts_count??6);
+  const n=Number(cfg?.teams_count??(teams.length||24))-(cfg?._effective2060?0:absentCount_v2060(cfg)), courts=Number(cfg?.courts_count??6);
   const oldCompatible=n>=18&&n<=30&&n>=3*courts&&n<=5*courts;
   const autoPools=Math.max(1,Math.min(courts,Math.floor(n/3),oldCompatible?courts:Math.round(n/4)));
   const pools=Number(cfg?.csm_pool_count??autoPools);
@@ -5115,14 +5115,14 @@ function formatConfig_v2059(cfg=settings){
 }
 function validateFormat_v2059(cfg){
   const {n,courts,pools,cons,main}=formatConfig_v2059(cfg);
-  if(!Number.isInteger(n)||n<8||n>40||!Number.isInteger(courts)||courts<1||courts>12)return 'Indique 8 à 40 équipes et 1 à 12 terrains.';
+  if(!Number.isInteger(Number(cfg?.teams_count))||Number(cfg.teams_count)<8||Number(cfg.teams_count)>40||!Number.isInteger(n)||n<8||n>40||!Number.isInteger(courts)||courts<1||courts>12)return 'Indique 8 à 40 équipes et 1 à 12 terrains.';
   if(!Number.isInteger(pools)||pools<1||pools>courts||Math.floor(n/pools)<3||Math.ceil(n/pools)>8)return 'Choisis un nombre de poules adapté : 3 à 8 équipes par poule et au maximum une poule par terrain.';
   if(cfg?.csm_main_count!=null&&(!Number.isInteger(Number(cfg.csm_main_count))||Number(cfg.csm_main_count)<2||Number(cfg.csm_main_count)>38))return 'Le nombre de qualifiés doit être compris entre 2 et 38.';
   if(cons&&(!Number.isInteger(main)||main<2||main>n-2))return 'Chaque tableau doit comporter au moins deux équipes.';
   return '';
 }
 function poolSizesForCount(count, courtCount){
-  const cfg={...settings,teams_count:Number(count),courts_count:Number(courtCount||settings?.courts_count||6)};
+  const cfg={...settings,teams_count:Number(count),_effective2060:true,courts_count:Number(courtCount||settings?.courts_count||6)};
   const {n,pools}=formatConfig_v2059(cfg);
   if(!Number.isInteger(pools)||pools<1||pools>n)return [];
   const base=Math.floor(n/pools),extra=n%pools;
@@ -5420,10 +5420,10 @@ function renderAdmin() {
   document.getElementById('cfgBreak').value = settings.break_duration || 3;
   document.getElementById('cfgRoundBreak').value = settings.break_between_rounds || 15;
   document.getElementById('cfgCourts').value = settings.courts_count || 6;
-  const cfgTeams = document.getElementById('cfgTeams'); if (cfgTeams) cfgTeams.value = getTournamentTeamCount();
+  const cfgTeams = document.getElementById('cfgTeams'); if (cfgTeams) cfgTeams.value = registeredCount_v2060();
   const div = document.getElementById('teamsAdmin');
   if (div) {
-    const desired = getTournamentTeamCount();
+    const desired = registeredCount_v2060();
     const rows = Array.from({ length: desired }, (_, i) => teamRowForAdmin(i + 1));
     const hiddenCount = Math.max(0, teams.length - desired);
     div.innerHTML = `${hiddenCount ? `<div class="admin-info">${hiddenCount} équipe(s) au-delà de la configuration sont masquées et ne seront pas utilisées.</div>` : ''}` +
@@ -5488,7 +5488,7 @@ async function saveTeams() {
   for (const input of inputs) {
     const id = Number(input.dataset.teamId);
     const sel = document.querySelector(`[data-team-level-id="${id}"]`);
-    const poolLabel = input.dataset.teamPool || poolLabelForTeamIndex(id, getTournamentTeamCount());
+    const poolLabel = input.dataset.teamPool || poolLabelForTeamIndex(id, registeredCount_v2060());
     const payload = { id, name: input.value || defaultTeamNameByIndex(id), initial_pool: poolLabel };
     if (sel) payload.level = sel.value;
     const exists = teams.some(t => Number(t.id) === id);
@@ -5655,20 +5655,19 @@ function sortedTeams_v207(){
 }
 
 activeTeams = function(){
-  const count = getTournamentTeamCount();
-  return sortedTeams_v207().slice(0, count);
+  return registeredTeams_v2060().filter(t=>t.absent!==true);
 };
 
 teamRowForAdmin = function(index){
   const sorted = sortedTeams_v207();
   const existing = sorted[index - 1];
-  const desired = getTournamentTeamCount();
+  const desired = registeredCount_v2060();
   if (existing) return { ...existing, __index:index, __new:false };
   return { id:null, __index:index, name:defaultTeamNameByIndex(index), level:'Loisir', initial_pool:poolLabelForTeamIndex(index, desired), __new:true };
 };
 
 ensureConfiguredTeamsInDb = async function(){
-  const desired = getTournamentTeamCount();
+  const desired = registeredCount_v2060();
   let sorted = sortedTeams_v207();
   const missingCount = Math.max(0, desired - sorted.length);
   if (missingCount > 0) {
@@ -5693,10 +5692,10 @@ renderAdmin = function() {
   document.getElementById('cfgBreak').value = settings.break_duration || 3;
   document.getElementById('cfgRoundBreak').value = settings.break_between_rounds || 15;
   document.getElementById('cfgCourts').value = settings.courts_count || 6;
-  const cfgTeams = document.getElementById('cfgTeams'); if (cfgTeams) cfgTeams.value = getTournamentTeamCount();
+  const cfgTeams = document.getElementById('cfgTeams'); if (cfgTeams) cfgTeams.value = registeredCount_v2060();
   const div = document.getElementById('teamsAdmin');
   if (div) {
-    const desired = getTournamentTeamCount();
+    const desired = registeredCount_v2060();
     const sorted = sortedTeams_v207();
     const rows = Array.from({ length: desired }, (_, i) => teamRowForAdmin(i + 1));
     const hiddenCount = Math.max(0, sorted.length - desired);
@@ -5718,7 +5717,7 @@ saveTeams = async function() {
     const idx = Number(input.dataset.teamIndex);
     const realId = input.dataset.teamRealId ? Number(input.dataset.teamRealId) : null;
     const sel = document.querySelector(`[data-team-level-index="${idx}"]`);
-    const poolLabel = input.dataset.teamPool || poolLabelForTeamIndex(idx, getTournamentTeamCount());
+    const poolLabel = input.dataset.teamPool || poolLabelForTeamIndex(idx, registeredCount_v2060());
     const payload = { name: input.value || defaultTeamNameByIndex(idx), initial_pool: poolLabel };
     if (sel) payload.level = sel.value;
     const result = realId
@@ -6570,7 +6569,7 @@ function renderBrackets() {
 
   function paintArrivals() {
     const rows = getRows();
-    let present = 0, unregistered = 0, unavailable = 0;
+    let present = 0, absent = 0, unregistered = 0, unavailable = 0;
     rows.forEach(row => {
       const checkbox = row.querySelector('[data-arrival-id]');
       if (!checkbox) return;
@@ -6580,22 +6579,27 @@ function renderBrackets() {
       const busy = pending.has(id);
       if (!id) unregistered++;
       else if (!available) unavailable++;
-      const arrived = available && (busy ? pending.get(id) : team.arrived);
+      const excluded=team?.absent===true; if(excluded)absent++;
+      const arrived = available && !excluded && (busy ? pending.get(id) : team.arrived);
       if (arrived) present++;
       checkbox.checked = !!arrived;
-      checkbox.disabled = !adminUnlocked || !available || busy || resetting;
+      checkbox.disabled = !adminUnlocked || !available || busy || resetting || excluded || absenceBusy_v2060;
+      checkbox.hidden=excluded;
+      row.classList.toggle('arrival-absent',excluded);
+      const absenceButton=row.querySelector('[data-absence-id]');
+      if(absenceButton){absenceButton.textContent=excluded?'Réintégrer':'Déclarer absente';absenceButton.disabled=!available||typeof team?.absent!=='boolean'||busy||resetting||absenceBusy_v2060||matches.some(matchStarted_v2059);}
       row.classList.toggle('arrival-present', !!arrived);
       row.classList.toggle('arrival-saving', busy);
       const label = row.querySelector('.arrival-label-text');
-      label.textContent = !id ? 'À enregistrer' : !available ? 'Indisponible' : busy ? 'En cours…' : arrived ? 'Arrivée' : 'En attente';
+      label.textContent = !id ? 'À enregistrer' : !available ? 'Indisponible' : busy ? 'En cours…' : excluded ? 'Absente' : arrived ? 'Arrivée' : 'En attente';
     });
     const summary = document.getElementById('arrivalSummary');
-    if (summary) summary.textContent = unavailable ? 'Pointage indisponible pour '+unavailable+' équipe(s)' : `${present} / ${rows.length} équipes arrivées · ${rows.length - present - unregistered} en attente${unregistered ? ` · ${unregistered} à enregistrer` : ''}`;
+    if (summary) summary.textContent = unavailable ? 'Pointage indisponible pour '+unavailable+' équipe(s)' : `${present} / ${rows.length-absent} participantes arrivées · ${rows.length-present-absent-unregistered} en attente · ${absent} absente(s)${unregistered ? ` · ${unregistered} à enregistrer` : ''}`;
     const progress = document.getElementById('arrivalProgress');
     if (progress) {
-      progress.max = Math.max(1, rows.length);
+      progress.max = Math.max(1, rows.length-absent);
       progress.value = present;
-      progress.setAttribute('aria-valuetext', `${present} équipes arrivées sur ${rows.length}`);
+      progress.setAttribute('aria-valuetext', `${present} équipes arrivées sur ${rows.length-absent}`);
     }
     const reset = document.getElementById('arrivalReset');
     if (reset) reset.disabled = !adminUnlocked || resetting || pending.size > 0 || !rows.length || unavailable > 0 || !(teams || []).some(t => hasArrival(t) && t.arrived);
@@ -6603,7 +6607,7 @@ function renderBrackets() {
 
   async function saveArrival(id, value) {
     const t = getTeam(id);
-    if (!adminUnlocked || !hasArrival(t) || pending.has(id) || resetting) { paintArrivals(); return; }
+    if (!adminUnlocked || !hasArrival(t) || t.absent===true || absenceBusy_v2060 || pending.has(id) || resetting) { paintArrivals(); return; }
     pending.set(id, value);
     revision++;
     paintArrivals();
@@ -6669,7 +6673,7 @@ function renderBrackets() {
     const rows = getRows();
     const toolbar = document.createElement('div');
     toolbar.className = 'arrival-toolbar';
-    toolbar.innerHTML = '<div class="arrival-toolbar-head"><strong id="arrivalSummary" aria-live="polite"></strong><button type="button" id="arrivalReset">Réinitialiser les présences</button></div><progress id="arrivalProgress" aria-label="Équipes arrivées" max="1" value="0"></progress><p class="small">Coche une équipe dès son arrivée. Les présences sont enregistrées automatiquement. Elles sont conservées lors du reset des matchs.</p><p id="arrivalStatus" class="small" role="status"></p>';
+    toolbar.innerHTML = '<div class="arrival-toolbar-head"><strong id="arrivalSummary" aria-live="polite"></strong><button type="button" id="arrivalReset">Réinitialiser les présences</button></div><progress id="arrivalProgress" aria-label="Équipes arrivées" max="1" value="0"></progress><p class="small">Coche une équipe dès son arrivée. Déclare absentes uniquement les équipes qui ne participent pas. Les équipes en attente restent dans le tournoi. Absences modifiables avant le premier match. Le reset des matchs conserve les statuts.</p><p id="arrivalStatus" class="small" role="status"></p>';
     list.prepend(toolbar);
     toolbar.querySelector('#arrivalReset').addEventListener('click', resetArrivals);
     rows.forEach(row => {
@@ -6687,6 +6691,8 @@ function renderBrackets() {
       text.className = 'arrival-label-text';
       label.append(checkbox, text);
       row.append(label);
+      const absenceButton=document.createElement('button');absenceButton.type='button';absenceButton.className='absence-button';absenceButton.dataset.absenceId=id;
+      absenceButton.addEventListener('click',()=>{if(!pending.size&&!resetting)void changeAbsence_v2060(id);});row.append(absenceButton);
     });
     if ((teams || []).some(t => !hasArrival(t))) {
       toolbar.querySelector('.small').textContent = 'Le pointage nécessite la colonne arrived dans Supabase (migration SQL fournie).';
@@ -7442,7 +7448,7 @@ window.CSM_BUILD = 'v20.47-protection-saisies-admin';
     try{
       // Les sauvegardes antérieures à la V20.50 ne contiennent pas le verrou de session.
       // Une restauration ne doit jamais réactiver une ancienne session d'arbitrage.
-      const targetForRestore={...restoreTarget,settings:restoreTarget.settings.map(r=>({...r,csm_pool_count:r.csm_pool_count??null,csm_main_count:r.csm_main_count??null,csm_consolante:r.csm_consolante??true,bracket_target_points:r.bracket_target_points??25,bracket_target_barrage:r.bracket_target_barrage??null,bracket_target_eighth:r.bracket_target_eighth??null,bracket_target_quarter:r.bracket_target_quarter??null,bracket_target_semi:r.bracket_target_semi??null,bracket_target_third:r.bracket_target_third??null,bracket_target_final:r.bracket_target_final??null,brassage2_mode:r.brassage2_mode??r.brassage_mode??'time',brassage2_target_points:r.brassage2_target_points??r.brassage_target_points??15,brassage2_win_by_two:r.brassage2_win_by_two??r.brassage_win_by_two??false,brassage2_duration:r.brassage2_duration??r.match_duration??12,brassage2_break:r.brassage2_break??r.break_duration??3})),matches:restoreTarget.matches.map(m=>({...m,ref_session_id:null,point_actions:{}}))};
+      const targetForRestore={...restoreTarget,teams:restoreTarget.teams.map(t=>({...t,absent:t.absent??false})),settings:restoreTarget.settings.map(r=>({...r,csm_pool_count:r.csm_pool_count??null,csm_main_count:r.csm_main_count??null,csm_consolante:r.csm_consolante??true,bracket_target_points:r.bracket_target_points??25,bracket_target_barrage:r.bracket_target_barrage??null,bracket_target_eighth:r.bracket_target_eighth??null,bracket_target_quarter:r.bracket_target_quarter??null,bracket_target_semi:r.bracket_target_semi??null,bracket_target_third:r.bracket_target_third??null,bracket_target_final:r.bracket_target_final??null,brassage2_mode:r.brassage2_mode??r.brassage_mode??'time',brassage2_target_points:r.brassage2_target_points??r.brassage_target_points??15,brassage2_win_by_two:r.brassage2_win_by_two??r.brassage_win_by_two??false,brassage2_duration:r.brassage2_duration??r.match_duration??12,brassage2_break:r.brassage2_break??r.break_duration??3})),matches:restoreTarget.matches.map(m=>({...m,ref_session_id:null,point_actions:{}}))};
       const response=await client.rpc('csm_restore_tournament_v2049',{p_target:targetForRestore,p_expected:before,p_code:secret});
       if(response.error)throw new Error(response.error.message||'Réponse serveur en erreur');
       if(!response.data || response.data.restored!==true)throw new Error('Confirmation du serveur manquante.');
@@ -7819,7 +7825,7 @@ function refreshFormat_v2059(){
   el('cfgPoolCount').placeholder=String(pools)+' (auto si vide)';el('cfgMainCount').placeholder=String(main)+' (auto si vide)';
   if(err){el('formatPreview2059').textContent=err;return;}
   const sizes=Array.from({length:pools},(_,i)=>Math.floor(n/pools)+(i<n%pools?1:0));
-  el('formatPreview2059').textContent=`${pools} poule(s) : ${sizes.join(' / ')} équipes · ${expectedRoundRobinMatchesForSizes(sizes)} matchs par brassage · Principal : ${main}${cons?' · Consolante : '+(n-main):' · Sans consolante'}. ${courts-pools>0?`${courts-pools} terrain(s) libre(s) pendant les brassages.`:''}`;
+  el('formatPreview2059').textContent=`${n} participantes${absentCount_v2060(cfg)?` (${absentCount_v2060(cfg)} absente(s))`:""} · ${pools} poule(s) : ${sizes.join(' / ')} équipes · ${expectedRoundRobinMatchesForSizes(sizes)} matchs par brassage · Principal : ${main}${cons?' · Consolante : '+(n-main):' · Sans consolante'}. ${courts-pools>0?`${courts-pools} terrain(s) libre(s) pendant les brassages.`:''}`;
 }
 function matchStarted_v2059(m){return !isArchivedMatch_v173y(m)&&(m.status!=='pending'||Number(m.score_a||0)!==0||Number(m.score_b||0)!==0||!!m.winner||!!m.started_at||!!m.completed_at||!!m.ref_session_id);}
 function updateCourtFilter_v2059(){
@@ -7912,3 +7918,36 @@ async function generateNext_v2059(stage){
 }
 generateBrassage2=()=>generateNext_v2059('b2');generateBrackets=()=>generateNext_v2059('brackets');
 window.CSM_BUILD='v20.59-moteur-adaptatif';
+
+/* V20.60 — absence avant le premier match, transaction avec régénération B1. */
+let absenceBusy_v2060=false;
+async function changeAbsence_v2060(id){
+  if(!adminUnlocked||absenceBusy_v2060||!id)return;
+  absenceBusy_v2060=true;
+  const msg=t=>{const el=document.getElementById('adminMsg');if(el)el.textContent=t;};
+  try{
+    const displayed=teams.find(t=>String(t.id)===String(id));if(!displayed||typeof displayed.absent!=='boolean')throw new Error('Migration V20.60 nécessaire.');
+    const expectedAbsent=displayed.absent;
+    if(!(await loadData()))throw new Error('Données serveur indisponibles.');
+    const selected=registeredTeams_v2060(),team=selected.find(t=>String(t.id)===String(id));
+    if(!team||team.absent!==expectedAbsent)throw new Error('Le statut a changé. Réessaie.');
+    if(matches.some(matchStarted_v2059))throw new Error('Le tournoi a déjà commencé : les absences ne sont plus modifiables.');
+    if(selected.length!==registeredCount_v2060())throw new Error('Enregistre d’abord toutes les inscriptions.');
+    const value=!team.absent,oldTeams=teams,expectedIds=matches.map(m=>Number(m.id)).sort((a,b)=>a-b);
+    let rows=[],n;
+    try{
+      teams=teams.map(t=>String(t.id)===String(id)?{...t,absent:value,arrived:false}:t);
+      n=getTournamentTeamCount();const err=validateFormat_v2059(settings);
+      if(err)throw new Error('Configuration avec '+n+' participantes incompatible. '+err+' Ajuste les paramètres du tournoi avant de modifier ce statut.');
+      if(expectedIds.length){rows=generateBrassage1Rows();if(!validatePhaseStructure_v2059(rows))throw new Error('Poules incohérentes : vérifie les noms des équipes.');}
+    }finally{teams=oldTeams;}
+    if(!confirm(`${value?'Déclarer absente':'Réintégrer'} : ${team.name} ? ${n} équipes participeront. ${expectedIds.length?'Le planning non commencé sera remplacé par '+rows.length+' matchs de Brassage 1.':'Le prochain planning utilisera ce nouvel effectif.'} L’inscription est conservée.`))return;
+    const signature=t=>({id:t.id,name:t.name,level:t.level??null,arrived:t.arrived,absent:t.absent});
+    const configKeys=['teams_count','courts_count','csm_pool_count','csm_main_count','csm_consolante','match_duration','break_duration','start_time'];
+    const config=Object.fromEntries(configKeys.map(k=>[k,settings[k]??null]));
+    const response=await client.rpc('csm_set_absence_v2060',{p_id:Number(id),p_absent:value,p_teams:selected.map(signature),p_config:config,p_match_ids:expectedIds,p_rows:rows});
+    if(response.error||response.data?.absent!==value||response.data?.generated!==rows.length)throw new Error(response.error?.message||'Modification non confirmée. Actualise le tournoi avant de réessayer.');
+    await loadData();msg(`${team.name} : ${value?'absente':'réintégrée'} · ${n} participantes${rows.length?' · planning B1 régénéré':''}.`);
+  }catch(e){msg(e.message);alert(e.message);}finally{absenceBusy_v2060=false;renderAdmin();}
+}
+window.CSM_BUILD='v20.60-absences';

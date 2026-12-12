@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_59">
+  <link rel="stylesheet" href="style.css?v=20_60">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -240,7 +240,7 @@
             <label><span>Départ tournoi</span><input id="cfgStart" type="time" /></label>
             <label><span>Pause entre brassage 1 et 2 (min)</span><input id="cfgRoundBreak" type="number" /></label>
             <label><span>Nombre de terrains</span><input id="cfgCourts" type="number" min="1" max="12" step="1" oninput="refreshFormat_v2059()" /></label>
-            <label><span>Nombre d'équipes</span><input id="cfgTeams" type="number" min="8" max="40" step="1" oninput="refreshFormat_v2059()" /></label>
+            <label><span>Nombre d'équipes inscrites</span><input id="cfgTeams" type="number" min="8" max="40" step="1" oninput="refreshFormat_v2059()" /></label>
             <label><span>Nombre de poules (vide = auto)</span><input id="cfgPoolCount" type="number" min="1" max="12" step="1" placeholder="Auto" oninput="refreshFormat_v2059()" /></label>
             <label><span>Tableau principal (vide = auto)</span><input id="cfgMainCount" type="number" min="2" max="38" step="1" placeholder="Auto" oninput="refreshFormat_v2059()" /></label>
             <label><span>Consolante</span><span class="brassage-checkbox-line"><input id="cfgConsolante" type="checkbox" checked onchange="refreshFormat_v2059()" /> Activer la consolante</span></label>
@@ -385,6 +385,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_59"></script>
+  <script src="script.js?v=20_60"></script>
 </body>
 </html>

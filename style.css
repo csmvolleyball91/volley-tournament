@@ -3312,3 +3312,9 @@ th,
 .brassage-config-card .admin-form-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr))}
 .brassage-config-card .admin-form-grid > label{min-width:0;overflow-wrap:break-word}
 .brassage-config-card .admin-form-grid select{width:100%;min-width:0;box-sizing:border-box}
+
+#teamsAdmin .team-edit-level.arrival-absent {background:#fff1f2;border-color:#fecdd3;}
+#teamsAdmin .arrival-absent .arrival-label-text {color:#991b1b;}
+#teamsAdmin .arrival-label input[hidden]{display:none!important;}
+#teamsAdmin .absence-button {grid-column:2 / -1;justify-self:start;font-size:12px;padding:5px 9px;min-height:30px;background:transparent;color:#9f1239;border:1px solid #e5b3b9;border-radius:6px;}
+#teamsAdmin .absence-button:disabled {opacity:.45;}
