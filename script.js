@@ -1375,18 +1375,34 @@ function renderAdminScoreCorrections() {
 
 async function adminUpdateScore(id) {
   if (!adminUnlocked) return;
-  const m = matches.find(x => x.id === id);
-  if (!m) return;
-  const a = Number(document.getElementById(`fixA_${id}`).value || 0);
-  const b = Number(document.getElementById(`fixB_${id}`).value || 0);
-  if (!Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b < 0) { alert('Score invalide.'); return; }
+  const m = matches.find(x => String(x.id) === String(id));
+  if (!m || m.status !== 'done' || isArchivedMatch_v173y(m)) return;
+  const aInput=document.getElementById(`fixA_${id}`), bInput=document.getElementById(`fixB_${id}`);
+  const a = aInput && aInput.value !== '' ? Number(aInput.value) : NaN;
+  const b = bInput && bInput.value !== '' ? Number(bInput.value) : NaN;
+  if (![a,b].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=2147483647)) { alert('Saisis deux scores entiers positifs ou nuls.'); return; }
   if (a === b) { alert('Match nul impossible.'); return; }
   if (isPointsBrassage_v2037(m)) { const error = pointsFinalError_v2037(a,b); if (error) { alert(error); return; } }
+  const bracket = isBracketMatch(m);
+  if (bracket) { const error=validateFinalScore({...m,score_a:a,score_b:b}); if(error){alert(error);return;} }
   const winner = a > b ? m.team_a : m.team_b;
   const completedAt = getCompletionIso(m) || new Date().toISOString();
+  const note=bracket && winner!==m.winner ? '\n\nLe vainqueur change. Les qualifications du vainqueur et du perdant seront mises à jour ensemble. Si un match suivant est déjà engagé, la correction sera refusée.' : '';
   if (!confirm(`Confirmer la correction ?
 ${m.team_a} ${a} - ${b} ${m.team_b}
-Vainqueur : ${winner}`)) return;
+Vainqueur : ${winner}${note}`)) return;
+  if (bracket) {
+    // Une seule transaction : aucun repli sur une mise à jour isolée du score.
+    const result=await client.rpc('csm_correct_bracket_v2054',{p_id:m.id,p_expected:m,p_a:a,p_b:b});
+    if(result.error || result.data?.corrected!==true){
+      alert('Correction non confirmée : '+(result.error?.message||'Réponse serveur inconnue.')+'\nActualise et vérifie le score avant de réessayer.');
+      return;
+    }
+    const msg=document.getElementById('adminMsg');
+    if(msg)msg.innerText=`Score corrigé ✅ ${result.data.propagated||0} qualification(s) mise(s) à jour.`;
+    await loadData(); return true;
+  }
+  // Brassage : comportement existant conservé, sans régénérer les tableaux.
   let result = await client.from('matches').update({ score_a: a, score_b: b, winner, status: 'done', completed_at: completedAt }).eq('id', id);
   if (result.error) {
     result = await client.from('matches').update({ score_a: a, score_b: b, winner, status: 'done' }).eq('id', id);
@@ -7691,6 +7707,6 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
   setInterval(()=>{if(currentSection==='score'||totalPending()){Object.keys(queues).forEach(id=>void pump(id));if(currentSection==='score'&&navigator.onLine!==false&&Date.now()-connectedAt>15000)void loadData();paintSync();}},3000);
   // Les actions sont limitées à l'onglet courant et à son jeton. L'Admin doit arbitrer les actions en attente avant une reprise.
   window.csmPointHasPending_v2051=()=>totalPending()>0;
-  window.CSM_BUILD='v20.53-verrouillage-terrains';
+  window.CSM_BUILD='v20.54-corrections-tableaux';
 
 })();
