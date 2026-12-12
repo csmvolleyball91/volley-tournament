@@ -2387,36 +2387,8 @@ async function adminForfeitPromptFlow() {
 async function adminResetPromptFlow() {
   if (!adminUnlocked) return requestAdminAccess();
 
-  const eligible = matches
-    .filter(m => m.team_a && m.team_b && m.team_a !== 'À définir' && m.team_b !== 'À définir')
-    .sort((a,b) => {
-      const weight = x => (String(x.status || '').toLowerCase() === 'done' || String(x.status || '').toLowerCase() === 'finished') ? 0 : 1;
-      return weight(a) - weight(b) ||
-        String(a.phase || '').localeCompare(String(b.phase || '')) ||
-        Number(a.court || 999) - Number(b.court || 999) ||
-        Number(a.match_order || 0) - Number(b.match_order || 0) ||
-        Number(a.id || 0) - Number(b.id || 0);
-    });
-
-  if (!eligible.length) {
-    alert('Aucun match disponible à réinitialiser.');
-    return;
-  }
-
-  const list = eligible.map((m, i) => {
-    const a = m.score_a == null ? 0 : m.score_a;
-    const b = m.score_b == null ? 0 : m.score_b;
-    return `${i + 1}. ${m.phase || '-'} · T${m.court || '-'} · ${m.team_a} ${a}-${b} ${m.team_b} · ${m.status || 'pending'}`;
-  }).join('\n');
-
-  const raw = prompt(`RESET MATCH ADMIN\n\nChoisis le numéro du match à remettre à zéro :\n\n${list}`);
-  if (raw === null) return;
-  const idx = Number(raw) - 1;
-  if (!Number.isInteger(idx) || idx < 0 || idx >= eligible.length) {
-    alert('Numéro invalide.');
-    return;
-  }
-  const m = eligible[idx];
+  const m = await chooseResetMatch_v20481();
+  if (!m || !adminUnlocked || currentSection !== 'admin') return;
 
   const confirmText = prompt(`Sécurité reset\n\n${m.phase || '-'} · T${m.court || '-'}\n${m.team_a} ${m.score_a == null ? 0 : m.score_a} - ${m.score_b == null ? 0 : m.score_b} ${m.team_b}\n\nTape RESET pour confirmer.`, '');
   if (confirmText !== 'RESET') {
@@ -2439,9 +2411,8 @@ async function adminResetPromptFlow() {
   }
   if (result.error) return alert('Erreur reset match : ' + result.error.message);
 
-  clearLocalCompletedTime(m.id);
-  if (activeScoreMatchId === m.id) activeScoreMatchId = null;
-  delete matchEditCodes[m.id];
+  clearMatchRuntimeLocalState(m.id);
+  if (String(activeScoreMatchId) === String(m.id)) activeScoreMatchId = null;
   const msg = document.getElementById('adminMsg');
   if (msg) msg.innerText = 'Match réinitialisé ✅ Score 0-0, statut à lancer.';
   await loadData();
@@ -7308,3 +7279,58 @@ window.CSM_BUILD = 'v20.47-protection-saisies-admin';
   });
 })();
 window.CSM_BUILD = 'v20.48-sauvegarde-tournoi';
+
+
+/* v20.48.1 — Sélecteur de reset défilant, toutes phases, lecture paginée. */
+async function chooseResetMatch_v20481() {
+  const dialog=document.getElementById('adminResetDialog');
+  if (!dialog || dialog.open || !adminUnlocked || currentSection !== 'admin') return null;
+  const phase=document.getElementById('adminResetPhaseFilter'), status=document.getElementById('adminResetStatusFilter'), search=document.getElementById('adminResetSearch'), results=document.getElementById('adminResetResults'), count=document.getElementById('adminResetCount');
+  const close=document.getElementById('adminResetClose'), cancel=document.getElementById('adminResetCancel');
+  let rows=[], selected=null, alive=true;
+  const key=m=>isLiveMatchStatus(m)?'live':isDoneMatch(m)?'done':'pending';
+  const label=m=>({live:'En cours',done:'Terminé',pending:'À jouer'})[key(m)];
+  const order={live:0,pending:1,done:2};
+  const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  function render(){
+    const q=norm(search.value).trim();
+    const visible=rows.filter(m=>(phase.value==='all'||m.phase===phase.value)&&(status.value==='all'||key(m)===status.value)&&(!q||norm([m.id,m.phase,m.bracket,m.round,'Terrain '+m.court,m.team_a,m.team_b].join(' ')).includes(q)));
+    count.textContent=`${visible.length} / ${rows.length} matchs · ${rows.filter(m=>key(m)==='live').length} en cours`;
+    results.replaceChildren();
+    for(const m of visible){
+      const button=document.createElement('button'); button.type='button';button.className='admin-reset-row '+(key(m)==='live'?'is-live':'');
+      button.innerHTML=`<span class="admin-reset-meta">${escapeHtml(m.phase||'—')}${m.round?' · '+escapeHtml(m.round):''} · T${escapeHtml(m.court||'—')} · #${escapeHtml(m.id)}<strong>${label(m)}</strong></span><span class="admin-reset-teams">${escapeHtml(m.team_a||'À définir')} <b>${escapeHtml(m.score_a??0)} – ${escapeHtml(m.score_b??0)}</b> ${escapeHtml(m.team_b||'À définir')}</span>`;
+      button.onclick=()=>{if(!adminUnlocked||currentSection!=='admin'){dialog.close();return;}selected=m;dialog.close();};
+      results.append(button);
+    }
+    if(!visible.length)results.textContent='Aucun match ne correspond aux filtres.';
+  }
+  const closed=new Promise(resolve=>dialog.addEventListener('close',()=>{alive=false;resolve(selected);},{once:true}));
+  close.onclick=cancel.onclick=()=>dialog.close();
+  phase.onchange=status.onchange=search.oninput=render;
+  status.value='all'; phase.replaceChildren(new Option('Toutes les phases','all')); search.value='';
+  results.replaceChildren(); count.textContent='Lecture des matchs dans Supabase…';
+  phase.disabled=status.disabled=search.disabled=true;
+  dialog.showModal();
+  (async()=>{
+    try{
+      const ids=new Set();let offset=0,total=null;
+      do{
+        const r=await client.from('matches').select('*',{count:'exact'}).order('id',{ascending:true}).range(offset,offset+249);
+        if(!alive)return;
+        if(r.error)throw new Error(r.error.message);
+        if(!Array.isArray(r.data)||!Number.isSafeInteger(r.count)||r.count<0||(total!==null&&r.count!==total)||(!r.data.length&&offset<r.count))throw new Error('Lecture incomplète ou données modifiées. Ferme et réessaie.');
+        total=r.count;
+        for(const m of r.data){if(ids.has(String(m.id)))throw new Error('Liste modifiée pendant la lecture. Réessaie.');ids.add(String(m.id));if(!isArchivedMatch_v173y(m)&&(isLiveMatchStatus(m)||(m.team_a&&m.team_b&&m.team_a!=='À définir'&&m.team_b!=='À définir')))rows.push(m);}
+        offset+=r.data.length;
+      }while(offset<total);
+      if(!alive)return;
+      rows.sort((a,b)=>order[key(a)]-order[key(b)]||String(a.phase||'').localeCompare(String(b.phase||''))||Number(a.court||999)-Number(b.court||999)||Number(a.match_order||0)-Number(b.match_order||0)||Number(a.id)-Number(b.id));
+      for(const value of [...new Set(rows.map(m=>m.phase).filter(Boolean))].sort())phase.add(new Option(value,value));
+      status.value=rows.some(m=>key(m)==='live')?'live':'all';
+      phase.disabled=status.disabled=search.disabled=false;render();
+    }catch(e){if(alive){results.replaceChildren();count.textContent='Impossible de charger la liste : '+(e.message||e);}}
+  })();
+  return closed;
+}
+window.CSM_BUILD='v20.48.1-reset-match-selecteur';

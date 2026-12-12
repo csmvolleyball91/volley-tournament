@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_48">
+  <link rel="stylesheet" href="style.css?v=20_48_1">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -295,6 +295,18 @@
 
   </div>
 
+  <dialog id="adminResetDialog" aria-labelledby="adminResetTitle">
+    <header class="team-history-header"><div><p class="team-history-kicker">Administration</p><h2 id="adminResetTitle">Reset match sécurisé</h2></div><button type="button" class="team-history-close" id="adminResetClose" aria-label="Fermer">×</button></header>
+    <div class="admin-reset-body">
+      <p class="small">Attention : le reset efface le score du match choisi et le remet à jouer. Pour un match en cours, demande d’abord à l’arbitre de quitter la saisie.</p>
+      <div class="admin-reset-filters"><label>Statut<select id="adminResetStatusFilter"><option value="all">Tous les statuts</option><option value="live">En cours</option><option value="pending">À jouer</option><option value="done">Terminés</option></select></label><label>Phase<select id="adminResetPhaseFilter"></select></label></div>
+      <label>Rechercher un match<input id="adminResetSearch" type="search" placeholder="Équipe, terrain, tour, numéro…"></label>
+      <p id="adminResetCount" role="status" aria-live="polite"></p>
+      <div id="adminResetResults"></div>
+    </div>
+    <footer class="team-history-footer"><button type="button" id="adminResetCancel">Fermer sans modifier</button></footer>
+  </dialog>
+
   <dialog id="teamHistoryDialog" aria-labelledby="teamHistoryTitle">
     <header class="team-history-header">
       <div><p class="team-history-kicker">Historique des matchs</p><h2 id="teamHistoryTitle"></h2></div>
@@ -308,6 +320,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_48"></script>
+  <script src="script.js?v=20_48_1"></script>
 </body>
 </html>
