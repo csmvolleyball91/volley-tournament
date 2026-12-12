@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_56">
+  <link rel="stylesheet" href="style.css?v=20_57">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -258,6 +258,10 @@
             <label><span>Pause entre matchs (min)</span><input id="cfgBreak2" type="number" min="0" step="1" /></label>
             </div><p id="cfgBrassageHelp2" class="small"></p></fieldset>
           </div>
+          <fieldset class="brassage-config-card" style="margin-bottom:16px"><legend>Phases finales</legend>
+            <div class="admin-form-grid"><label><span>Points à atteindre</span><input id="cfgBracketTarget" type="number" min="1" max="99" step="1" value="25" /></label></div>
+            <p class="small">Même format pour tous les tours du tableau principal et de la consolante. Le vainqueur doit atteindre ce seuil avec au moins un point d’écart. Réglage modifiable avant le premier match des tableaux.</p>
+          </fieldset>
           <button class="admin-primary" onclick="saveSettings()">Sauvegarder configuration</button>
         </article>
 
@@ -369,6 +373,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_56"></script>
+  <script src="script.js?v=20_57"></script>
 </body>
 </html>

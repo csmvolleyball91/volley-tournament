@@ -4078,7 +4078,7 @@ function renderPointScoreboardNoChrono_v1912(m) {
 
       <div class="center-controls center-controls-k center-controls-nochrono">
         <div class="mini-meta">T${m.court || '-'} · ${m.phase || ''}${m.round ? ' · ' + m.round : ''}</div>
-        <div class="mini-meta mini-meta-rule">Match en 25 points</div>
+        <div class="mini-meta mini-meta-rule">Match en ${bracketTarget_v2057()} points</div>
         ${locked ? lockedMatchHtml(m) : `<button class="danger finish-btn finish-btn-k" onclick="finishMatch(${m.id})">Terminer le match</button>`}
       </div>
 
@@ -4108,7 +4108,7 @@ validateFinalScore = function(m) {
   if (m && isBracketMatch(m)) {
     const a = Number(m.score_a == null ? 0 : m.score_a);
     const b = Number(m.score_b == null ? 0 : m.score_b);
-    if (Math.max(a, b) < 25) return 'Match de tableau : le vainqueur doit atteindre 25 points.';
+    if (Math.max(a, b) < bracketTarget_v2057()) return `Match de tableau : le vainqueur doit atteindre ${bracketTarget_v2057()} points.`;
   }
   return '';
 };
@@ -4543,6 +4543,14 @@ requestAdminAccess = function() {
 function isBrassageMatch_v2037(m) {
   return !!m && (m.phase === 'Brassage 1' || m.phase === 'Brassage 2');
 }
+// V20.57 : seuil commun aux tableaux principal et consolante, indépendant des brassages.
+function bracketTarget_v2057(cfg=settings) {
+  const n=Number(cfg?.bracket_target_points ?? 25);
+  return Number.isInteger(n) && n>=1 && n<=99 ? n : 25;
+}
+function bracketStarted_v2057(m) {
+  return !isArchivedMatch_v173y(m) && isBracketMatch(m) && (normalizeMatchStatus(m)!=='pending' || Number(m.score_a||0)!==0 || Number(m.score_b||0)!==0 || !!m.started_at || !!m.completed_at || !!m.winner || !!m.ref_session_id);
+}
 function isB2_v2056(m) { return (typeof m === 'string' ? m : m?.phase) === 'Brassage 2'; }
 function phaseSetting_v2056(m, oldKey, newKey, cfg=settings) {
   return isB2_v2056(m) ? (cfg?.[newKey] ?? cfg?.[oldKey]) : cfg?.[oldKey];
@@ -4778,7 +4786,7 @@ function renderBracketPointScoreboard_v1919(m) {
 
       <div class="center-controls center-controls-k center-controls-nochrono">
         <div class="mini-meta">T${m.court || '-'} · ${m.phase || ''}${m.round ? ' · ' + m.round : ''}</div>
-        <div class="mini-meta mini-meta-rule">Match en 25 points</div>
+        <div class="mini-meta mini-meta-rule">Match en ${bracketTarget_v2057()} points</div>
         ${matchPointHtml_v2045(m)}
         ${locked ? lockedMatchHtml(m) : `<button class="danger finish-btn finish-btn-k" onclick="finishMatch(${m.id})">Terminer le match</button>`}
       </div>
@@ -5411,6 +5419,14 @@ async function saveSettings() {
   const payload = {start_time:el('cfgStart').value, break_between_rounds:readNum('cfgRoundBreak'), courts_count:readNum('cfgCourts'), updated_at:new Date().toISOString()};
   if(el('cfgTeams'))payload.teams_count=readNum('cfgTeams');
   if(!payload.start_time || !Number.isInteger(payload.break_between_rounds)||payload.break_between_rounds<0||!Number.isInteger(payload.courts_count)||payload.courts_count<1||!Number.isInteger(payload.teams_count)||payload.teams_count<18||payload.teams_count>30){alert('Vérifie les paramètres généraux du tournoi.');return false;}
+  const finalTarget=readNum('cfgBracketTarget');
+  if(!Number.isInteger(finalTarget)||finalTarget<1||finalTarget>99){alert('Phases finales : indique un nombre entier de points entre 1 et 99.');return false;}
+  if(finalTarget!==bracketTarget_v2057()){
+    const fresh=await client.from('matches').select('*');
+    if(fresh.error){alert('Impossible de vérifier les phases finales : '+fresh.error.message);return false;}
+    if((fresh.data||[]).some(bracketStarted_v2057)){alert('Les phases finales ont déjà commencé : leur nombre de points ne peut plus être modifié.');return false;}
+  }
+  payload.bracket_target_points=finalTarget;
   const changed=[];
   for(const phase of ['Brassage 1','Brassage 2']) {
     const b2=isB2_v2056(phase), suffix=b2?'2':'';
@@ -6833,6 +6849,7 @@ window.renderAdmin=renderAdmin=function(){
     el('cfgDuration').value=phaseDuration_v2056(phase);el('cfgBreak').value=phaseBreak_v2056(phase);
   }
   document.getElementById('cfgRoundBreak').value=settings.break_between_rounds??15;
+  document.getElementById('cfgBracketTarget').value=bracketTarget_v2057();
   refreshBrassageConfig_v2037();
 };
 const renderPlanningBefore_v2037=renderPlanning;
@@ -7395,7 +7412,7 @@ window.CSM_BUILD = 'v20.47-protection-saisies-admin';
     try{
       // Les sauvegardes antérieures à la V20.50 ne contiennent pas le verrou de session.
       // Une restauration ne doit jamais réactiver une ancienne session d'arbitrage.
-      const targetForRestore={...restoreTarget,settings:restoreTarget.settings.map(r=>({...r,brassage2_mode:r.brassage2_mode??r.brassage_mode??'time',brassage2_target_points:r.brassage2_target_points??r.brassage_target_points??15,brassage2_win_by_two:r.brassage2_win_by_two??r.brassage_win_by_two??false,brassage2_duration:r.brassage2_duration??r.match_duration??12,brassage2_break:r.brassage2_break??r.break_duration??3})),matches:restoreTarget.matches.map(m=>({...m,ref_session_id:null,point_actions:{}}))};
+      const targetForRestore={...restoreTarget,settings:restoreTarget.settings.map(r=>({...r,bracket_target_points:r.bracket_target_points??25,brassage2_mode:r.brassage2_mode??r.brassage_mode??'time',brassage2_target_points:r.brassage2_target_points??r.brassage_target_points??15,brassage2_win_by_two:r.brassage2_win_by_two??r.brassage_win_by_two??false,brassage2_duration:r.brassage2_duration??r.match_duration??12,brassage2_break:r.brassage2_break??r.break_duration??3})),matches:restoreTarget.matches.map(m=>({...m,ref_session_id:null,point_actions:{}}))};
       const response=await client.rpc('csm_restore_tournament_v2049',{p_target:targetForRestore,p_expected:before,p_code:secret});
       if(response.error)throw new Error(response.error.message||'Réponse serveur en erreur');
       if(!response.data || response.data.restored!==true)throw new Error('Confirmation du serveur manquante.');
@@ -7753,6 +7770,6 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
   setInterval(()=>{if(currentSection==='score'||totalPending()){Object.keys(queues).forEach(id=>void pump(id));if(currentSection==='score'&&navigator.onLine!==false&&Date.now()-connectedAt>15000)void loadData();paintSync();}},3000);
   // Les actions sont limitées à l'onglet courant et à son jeton. L'Admin doit arbitrer les actions en attente avant une reprise.
   window.csmPointHasPending_v2051=()=>totalPending()>0;
-  window.CSM_BUILD='v20.56-brassages-independants';
+  window.CSM_BUILD='v20.57-points-phases-finales';
 
 })();
