@@ -7166,6 +7166,7 @@ window.CSM_BUILD = 'v20.46-saisie-match';
   }
   window.adminDraftCommit_v2047=commit;
   window.adminDraftDirty_v2047=group=>[...drafts.values()].some(d=>d.group===group);
+  window.adminDraftCanRestore_v2049=()=>{snapshot();return !busy && !checking && !drafts.size;};
   function wrap(fn,groups) {
     return async function(...args) {
       if(!adminUnlocked||busy||checking)return;
@@ -7242,14 +7243,24 @@ window.CSM_BUILD = 'v20.47-protection-saisies-admin';
     if (!snapshot.settings.some(row => String(row.id) === '1')) throw new Error('Configuration principale du tournoi introuvable.');
     return snapshot;
   }
-  function download(payload) {
+  function download(payload, prefix = 'CSM_tournoi_sauvegarde') {
     const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json;charset=utf-8'});
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `CSM_tournoi_sauvegarde_${payload.exported_at.replace(/[:.]/g,'-')}.json`;
+    link.download = `${prefix}_${payload.exported_at.replace(/[:.]/g,'-')}.json`;
     try { document.body.appendChild(link); link.click(); }
     finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 30000); }
+  }
+  async function stableSnapshot() {
+    const first = await readSnapshot();
+    const second = await readSnapshot();
+    requireAdmin();
+    if (JSON.stringify(canonical(first)) !== JSON.stringify(canonical(second))) throw new Error('Les données ont changé pendant la lecture. Réessaie entre deux matchs.');
+    return second;
+  }
+  function makePayload(snapshot) {
+    return {format:'csm-volley-tournament-backup', schema_version:1, app_version:window.CSM_BUILD, exported_at:new Date().toISOString(), consistency:'two_identical_reads_non_transactional', scope:'supabase_rows_visible_to_current_client', counts:Object.fromEntries(tables.map(t=>[t,snapshot[t].length])), tables:snapshot};
   }
   button.addEventListener('click', async () => {
     if (busy || !allowed()) return;
@@ -7257,18 +7268,8 @@ window.CSM_BUILD = 'v20.47-protection-saisies-admin';
     status.dataset.state = 'busy';
     status.textContent = 'Lecture des données enregistrées dans Supabase…';
     try {
-      const first = await readSnapshot();
-      status.textContent = 'Vérification de la stabilité des données…';
-      const second = await readSnapshot();
-      requireAdmin();
-      if (JSON.stringify(canonical(first)) !== JSON.stringify(canonical(second))) throw new Error('Les données ont changé pendant la sauvegarde. Réessaie entre deux matchs.');
-      const counts = Object.fromEntries(tables.map(table => [table, second[table].length]));
-      const payload = {
-        format:'csm-volley-tournament-backup', schema_version:1,
-        app_version:window.CSM_BUILD, exported_at:new Date().toISOString(),
-        consistency:'two_identical_reads_non_transactional',
-        scope:'supabase_rows_visible_to_current_client', counts, tables:second
-      };
+      const payload = makePayload(await stableSnapshot());
+      const counts = payload.counts;
       download(payload);
       status.dataset.state = 'success';
       status.textContent = `Téléchargement lancé : ${counts.teams} équipes, ${counts.matches} matchs (archives comprises), ${counts.settings} ligne(s) de configuration. Vérifie le fichier dans tes téléchargements.`;
@@ -7277,8 +7278,109 @@ window.CSM_BUILD = 'v20.47-protection-saisies-admin';
       status.textContent = `Sauvegarde non créée : ${e.message || e}`;
     } finally { busy = false; button.disabled = false; }
   });
+  // v20.49 — Prévisualisation locale, sauvegarde préalable, remplacement atomique via RPC.
+  const get = id => document.getElementById(id);
+  const file = get('adminRestoreFile'), preview = get('adminRestorePreview'), prepare = get('adminRestorePrepare');
+  const confirmBox = get('adminRestoreConfirm'), checked = get('adminRestoreChecked'), code = get('adminRestoreCode');
+  const word = get('adminRestoreWord'), apply = get('adminRestoreApply'), restoreStatus = get('adminRestoreStatus');
+  const panel = get('adminPanel');
+  if (!file || !preview || !prepare || !confirmBox || !checked || !code || !word || !apply || !restoreStatus || !panel) return;
+  let target = null, expected = null, restoring = false, fileRevision = 0;
+  const tell = (message, state='') => { restoreStatus.textContent = message; restoreStatus.dataset.state = state; };
+  const sortRows = rows => [...rows].sort((a,b)=>a.id-b.id);
+  function validateBackup(payload) {
+    if (!payload || payload.format !== 'csm-volley-tournament-backup' || payload.schema_version !== 1 || !payload.tables || !payload.counts || !Number.isFinite(Date.parse(payload.exported_at))) throw new Error('Format de sauvegarde non reconnu (version JSON 1 attendue).');
+    if (Object.keys(payload.tables).length !== tables.length || Object.keys(payload.counts).length !== tables.length) throw new Error('Tables inattendues dans le fichier.');
+    const result = {};
+    for (const t of tables) {
+      const rows = payload.tables[t], ids = new Set();
+      if (!Array.isArray(rows) || rows.length !== payload.counts[t] || rows.length > 50000) throw new Error(`Nombre de lignes ${t} incohérent.`);
+      for (const row of rows) {
+        if (!row || typeof row !== 'object' || Array.isArray(row) || !Number.isSafeInteger(row.id) || row.id < 1 || ids.has(row.id)) throw new Error(`Identifiants ${t} invalides ou dupliqués.`);
+        ids.add(row.id);
+      }
+      result[t] = sortRows(rows);
+    }
+    if (!result.settings.some(r=>r.id===1)) throw new Error('Configuration principale absente.');
+    requireStopped(result);
+    return result;
+  }
+  function requireStopped(snapshot) {
+    if (snapshot.matches.some(m=>{
+      const s=String(m.status??'').trim().toLowerCase();
+      return !['pending','done','finished','completed','closed','termine','terminé','archived','reset_archived'].includes(s) || (s==='pending' && (Number(m.score_a||0)!==0 || Number(m.score_b||0)!==0));
+    })) throw new Error('Match en cours, non finalisé ou statut inconnu. Restauration interdite.');
+  }
+  function clearConfirmation() {
+    expected=null; checked.checked=false; code.value=''; word.value=''; confirmBox.hidden=true; apply.disabled=true;
+  }
+  function clearSelection() {
+    ++fileRevision; target=null; clearConfirmation(); file.value=''; preview.hidden=true; preview.textContent=''; prepare.disabled=true;
+  }
+  function canStart() {
+    if (!allowed()) throw new Error('Mode Admin requis.');
+    if (!window.adminDraftCanRestore_v2049?.()) throw new Error('Enregistre ou annule les saisies Admin avant la restauration.');
+  }
+  function lock(value) {
+    restoring=value; busy=value; panel.inert=value; button.disabled=value; file.disabled=value;
+    prepare.disabled=value||!target; updateApply();
+  }
+  function updateApply() { apply.disabled=busy||!target||!expected||!checked.checked||word.value!=='RESTAURER'||!(/^[a-f0-9]{64}$/.test(code.value.trim())); }
+  for (const el of [checked,code,word]) { el.addEventListener('input',updateApply); el.addEventListener('change',updateApply); }
+  file.addEventListener('change',async()=>{
+    const revision=++fileRevision; target=null; clearConfirmation(); preview.hidden=true; preview.textContent=''; prepare.disabled=true; tell('');
+    const selected=file.files?.[0]; if (!selected || !allowed() || busy) return;
+    try {
+      if(selected.size>10*1024*1024)throw new Error('Fichier trop volumineux (10 Mo maximum).');
+      const payload=JSON.parse(await selected.text());
+      if(revision!==fileRevision||!allowed())return;
+      target=validateBackup(payload);
+      const active=target.matches.filter(m=>!['Archive','__ARCHIVE__'].includes(m.phase)&&!['archived','reset_archived'].includes(m.status));
+      const details=[`Sauvegarde du ${new Date(payload.exported_at).toLocaleString('fr-FR')}`,`Version : ${String(payload.app_version||'inconnue').slice(0,100)}`,`${target.teams.length} équipes (${target.teams.filter(t=>t.arrived===true).length} présentes)`,`${active.length} matchs actifs / ${target.matches.length} au total (archives incluses)`,`${target.settings.length} ligne(s) de configuration`];
+      for(const line of details){const p=document.createElement('p');p.textContent=line;preview.appendChild(p);}
+      preview.hidden=false; prepare.disabled=false; tell('Fichier reconnu. La compatibilité exacte du schéma sera vérifiée par Supabase avant toute modification.');
+    } catch(e){if(revision===fileRevision)tell('Fichier refusé : '+(e.message||e),'error');}
+  });
+  prepare.addEventListener('click',async()=>{
+    if(busy||!target)return;
+    clearConfirmation();
+    try{canStart();}catch(e){tell(e.message,'error');return;}
+    lock(true);tell('Lecture et vérification de la sauvegarde de sécurité…','busy');
+    try {
+      const snapshot=await stableSnapshot();requireStopped(snapshot);requireAdmin();
+      download(makePayload(snapshot),'CSM_tournoi_AVANT_RESTAURATION');
+      expected=snapshot;confirmBox.hidden=false;tell('Sauvegarde de sécurité téléchargée : vérifie que le fichier est présent, puis confirme le remplacement.','success');
+    }catch(e){clearConfirmation();tell('Préparation interrompue : '+(e.message||e),'error');}
+    finally{lock(false);}
+  });
+  apply.addEventListener('click',async()=>{
+    if(apply.disabled||busy)return;
+    try{canStart();}catch(e){tell(e.message,'error');return;}
+    if(!confirm('Remplacer TOUTES les données du tournoi par cette sauvegarde ? Les autres appareils doivent être déconnectés.'))return;
+    const secret=code.value.trim(), restoreTarget=target, before=expected;
+    lock(true);code.value='';word.value='';tell('Restauration transactionnelle en cours…','busy');
+    try{
+      const response=await client.rpc('csm_restore_tournament_v2049',{p_target:restoreTarget,p_expected:before,p_code:secret});
+      if(response.error)throw new Error(response.error.message||'Réponse serveur en erreur');
+      if(!response.data || response.data.restored!==true)throw new Error('Confirmation du serveur manquante.');
+      clearAllVolleyLocalStorage_v173x();
+      activeScoreMatchId=null;matchEditCodes={};
+      clearSelection();
+      tell('Restauration confirmée. Recharge la page avant de continuer le tournoi.','success');
+      // Éviter les anciens chronos, brouillons, caches et sessions d'arbitrage dans cet onglet.
+      try { await loadData(); } catch (_) {}
+      alert('Restauration confirmée. La page va être rechargée. Sur les autres appareils, efface les données locales du site avant de les rouvrir.');
+      window.location.reload();
+    }catch(e){clearConfirmation();tell('Restauration non confirmée : '+(e.message||e)+'. Vérifie les données actuelles avant de refaire une sauvegarde de sécurité.','error');}
+    finally{lock(false);}
+  });
+  const previousShow=show;
+  show=function(id){if(restoring&&id!=='admin'){alert('Opération de restauration en cours.');return;}const r=previousShow(id);if(currentSection!=='admin')clearSelection();return r;};
+  const previousQuit=quitAdmin_v2033;
+  quitAdmin_v2033=function(){if(restoring){alert('Opération de restauration en cours.');return;}const r=previousQuit();if(!adminUnlocked)clearSelection();return r;};
+  window.addEventListener('beforeunload',event=>{if(restoring){event.preventDefault();event.returnValue='';}});
+
 })();
-window.CSM_BUILD = 'v20.48-sauvegarde-tournoi';
 
 
 /* v20.48.1 — Sélecteur de reset défilant, toutes phases, lecture paginée. */
@@ -7333,4 +7435,5 @@ async function chooseResetMatch_v20481() {
   })();
   return closed;
 }
-window.CSM_BUILD='v20.48.1-reset-match-selecteur';
+
+window.CSM_BUILD = 'v20.49-restauration-tournoi';

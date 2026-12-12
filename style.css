@@ -3277,3 +3277,12 @@ th,
 
 /* Sélecteur reset v20.48.1 */
 #adminResetDialog{width:min(720px,94vw);max-height:90dvh;padding:0;border:0;border-radius:16px;background:white;color:#102b54;overflow:auto;box-shadow:0 12px 50px #0005}#adminResetDialog::backdrop{background:#07182c99}.admin-reset-body{padding:16px;display:grid;gap:12px}.admin-reset-filters{display:grid;grid-template-columns:1fr 1fr;gap:10px}.admin-reset-body label{display:grid;gap:4px;font-weight:600}.admin-reset-body input,.admin-reset-body select{width:100%;min-width:0;box-sizing:border-box}#adminResetResults{display:grid;gap:8px}.admin-reset-row{display:grid;gap:6px;text-align:left;width:100%;background:#f5f7fb;color:#102b54;border:1px solid #d6deea;border-radius:9px;padding:12px;white-space:normal}.admin-reset-row.is-live{border:2px solid #e6ad19;background:#fff9e5}.admin-reset-meta{display:flex;justify-content:space-between;gap:8px;font-size:.8rem;flex-wrap:wrap}.admin-reset-teams{font-size:.95rem;overflow-wrap:anywhere}#adminResetCount{margin:0;font-size:.85rem}#adminResetDialog .team-history-footer{position:sticky;bottom:0;background:white}
+
+/* v20.49 — Restauration du tournoi */
+#adminRestoreCard label { display: block; margin: 10px 0 5px; font-weight: 650; }
+#adminRestoreCard input:not([type=checkbox]) { max-width: 100%; width: 100%; box-sizing: border-box; }
+#adminRestoreCard button { margin-top: 10px; }
+#adminRestoreCard [hidden] { display: none !important; }
+.admin-restore-preview, .admin-restore-confirm { margin-top: 12px; padding: 12px; border: 1px solid #d6a829; border-radius: 9px; background: #fff8df; color: #23334d; overflow-wrap: anywhere; }
+.admin-restore-confirm input[type=checkbox] { width: auto; margin-right: 5px; }
+.admin-restore-preview p { margin: 5px 0; }

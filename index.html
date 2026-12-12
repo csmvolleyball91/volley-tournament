@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_48_1">
+  <link rel="stylesheet" href="style.css?v=20_49">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -169,7 +169,25 @@
         <p class="small">Exporte les paramètres, équipes, présences, matchs, scores et tableaux enregistrés dans Supabase, y compris les archives. Idéalement, effectue la sauvegarde entre deux phases, lorsque les scores ne changent pas.</p>
         <button type="button" class="admin-primary" id="adminBackupDownload">Télécharger la sauvegarde (.json)</button>
         <p id="adminBackupStatus" class="small admin-backup-status" role="status" aria-live="polite"></p>
-        <p class="small">Fichier confidentiel : il contient notamment les codes d’arbitrage. Les saisies non enregistrées et les historiques conservés uniquement sur les téléphones ne sont pas inclus. La restauration n’est pas encore disponible.</p>
+        <p class="small">Fichier confidentiel : il contient notamment les codes d’arbitrage. Les saisies non enregistrées et les historiques conservés uniquement sur les téléphones ne sont pas inclus.</p>
+      </article>
+
+      <article class="admin-card admin-card-wide" id="adminRestoreCard">
+        <div class="admin-card-head"><div><p class="eyebrow dark">Sécurité des données</p><h3>Restaurer un tournoi</h3></div></div>
+        <p class="small">Remplace les données enregistrées dans Supabase par une sauvegarde JSON. Ferme les autres sessions du tournoi et ne restaure qu'entre deux matchs. Les sauvegardes contenant un match en cours ne sont pas acceptées.</p>
+        <label for="adminRestoreFile">Fichier de sauvegarde</label>
+        <input id="adminRestoreFile" type="file" accept=".json,application/json">
+        <div id="adminRestorePreview" class="admin-restore-preview" hidden></div>
+        <button type="button" id="adminRestorePrepare" disabled>1. Télécharger une sauvegarde de sécurité</button>
+        <div id="adminRestoreConfirm" class="admin-restore-confirm" hidden>
+          <label><input id="adminRestoreChecked" type="checkbox"> J’ai vérifié le téléchargement de la sauvegarde de sécurité et fermé les autres sessions du tournoi.</label>
+          <label for="adminRestoreCode">Code de restauration Supabase (distinct du code Admin)</label>
+          <input id="adminRestoreCode" type="password" autocomplete="off" spellcheck="false" placeholder="Code fourni lors de la migration SQL">
+          <label for="adminRestoreWord">Saisir RESTAURER pour confirmer le remplacement des données</label>
+          <input id="adminRestoreWord" type="text" autocomplete="off" spellcheck="false">
+          <button type="button" id="adminRestoreApply" class="admin-big-action danger" disabled>2. Restaurer le tournoi</button>
+        </div>
+        <p id="adminRestoreStatus" class="small admin-backup-status" role="status" aria-live="polite"></p>
       </article>
 
       <div id="adminPromptTools" class="admin-prompt-tools">
@@ -320,6 +338,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_48_1"></script>
+  <script src="script.js?v=20_49"></script>
 </body>
 </html>
