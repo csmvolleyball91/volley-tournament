@@ -7488,7 +7488,15 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
     let q=client.from('matches').update(payload).eq('id',m.id).eq('status',m.status);
     for(const c of ['ref_session_id','score_a','score_b','started_at','team_a','team_b'])q=filterValue(q,c,m[c]);
     const r=await q.select('*').maybeSingle();
-    if(r.error)throw new Error(r.error.message);
+    if(r.error){
+      // L'index unique partiel PostgreSQL arbitre les démarrages simultanés,
+      // y compris si les deux vérifications préalables ont vu un terrain libre.
+      if(payload.status==='live' && m.status==='pending' && r.error.code==='23505' &&
+         `${r.error.message||''} ${r.error.details||''}`.includes('csm_one_live_match_per_court')){
+        throw new Error(`Terrain ${m.court} déjà occupé : un autre match vient d’être lancé. Aucun changement sur ce match. Attends que le terrain se libère.`);
+      }
+      throw new Error(r.error.message);
+    }
     if(!r.data)throw new Error('Le match a changé ou la session a été reprise. Actualise avant de réessayer.');
     return r.data;
   }
@@ -7500,12 +7508,17 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
     const m=await fresh(id);
     if(m.status==='live'){if(canEditMatch(m)){activeScoreMatchId=m.id;await loadData();return;}throw new Error('Match déjà en cours. Utilise Admin → Gérer un match en cours.');}
     if(m.status!=='pending'||isArchivedMatch_v173y(m)||!m.team_a||!m.team_b||[m.team_a,m.team_b].includes('À définir'))throw new Error('Match non disponible.');
-    // Le verrouillage atomique des terrains reste une évolution distincte (n°2).
-    const court=await client.from('matches').select('id').eq('court',m.court).eq('status','live').neq('id',m.id).limit(1);
-    if(court.error)throw new Error(court.error.message);if(court.data?.length)throw new Error('Terrain déjà occupé.');
+    if(!Number.isSafeInteger(Number(m.court))||Number(m.court)<=0)throw new Error('Aucun terrain valide n’est affecté à ce match.');
+    // Les vérifications serveur donnent un message convivial ; l'index unique
+    // csm_one_live_match_per_court garantit l'exclusivité lors de l'écriture.
+    async function checkCourt(){
+      const r=await client.from('matches').select('id,team_a,team_b').eq('court',m.court).eq('status','live').neq('id',m.id).limit(1);
+      if(r.error)throw new Error(r.error.message);
+      if(r.data?.length){const x=r.data[0];throw new Error(`Terrain ${m.court} déjà occupé : ${x.team_a||'—'} – ${x.team_b||'—'}. Attends la fin du match en cours.`);}
+    }
+    await checkCourt();
     const code=askRefCodeForMatch(m);if(!code)return;
-    const check=await client.from('matches').select('id').eq('court',m.court).eq('status','live').neq('id',m.id).limit(1);
-    if(check.error||check.data?.length)throw new Error(check.error?.message||'Terrain déjà occupé.');
+    await checkCourt();
     const t=token(),payload={status:'live',ref_session_id:t,point_actions:{}};
     if(isBracketMatch(m)){const r=teamNameFromRefCode(code);if(r)payload.referee_team=r;}
     const updated=await cas(m,payload);
@@ -7678,6 +7691,6 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
   setInterval(()=>{if(currentSection==='score'||totalPending()){Object.keys(queues).forEach(id=>void pump(id));if(currentSection==='score'&&navigator.onLine!==false&&Date.now()-connectedAt>15000)void loadData();paintSync();}},3000);
   // Les actions sont limitées à l'onglet courant et à son jeton. L'Admin doit arbitrer les actions en attente avant une reprise.
   window.csmPointHasPending_v2051=()=>totalPending()>0;
-  window.CSM_BUILD='v20.52-alertes-score-discretes';
+  window.CSM_BUILD='v20.53-verrouillage-terrains';
 
 })();
