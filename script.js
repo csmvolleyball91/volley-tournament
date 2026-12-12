@@ -3492,22 +3492,30 @@ function activeMatchesOnly_v173y(list) {
 }
 
 // On surcharge le chargement pour ne jamais afficher les anciennes lignes archivées.
-loadData = async function() {
-  const { data: s, error: se } = await client.from('settings').select('*').eq('id', 1).single();
-  if (se) alert('Erreur settings: ' + se.message);
-  settings = s;
-
-  const { data: t, error: te } = await client.from('teams').select('*').order('id');
-  if (te) alert('Erreur teams: ' + te.message);
-  teams = t || [];
-
-  const { data: m, error: me } = await client.from('matches').select('*').order('scheduled_time').order('court');
-  if (me) alert('Erreur matches: ' + me.message);
-  matches = activeMatchesOnly_v173y(m || []);
-
-  renderAll();
-  if (typeof ensureVisibleSection === 'function') ensureVisibleSection();
-  return !se && !te && !me;
+let loadInFlight_v2051=null, loadAgain_v2051=false, loadErrorShown_v2051='';
+loadData = function() {
+  if(loadInFlight_v2051){loadAgain_v2051=true;return loadInFlight_v2051;}
+  loadInFlight_v2051=(async()=>{
+    let ok=false;
+    do {
+      loadAgain_v2051=false;
+      try {
+        if(navigator.onLine===false){window.csmPointSyncRead_v2051?.(false);return false;}
+        const {data:s,error:se}=await client.from('settings').select('*').eq('id',1).single();
+        const {data:t,error:te}=await client.from('teams').select('*').order('id');
+        const {data:m,error:me}=await client.from('matches').select('*').order('scheduled_time').order('court');
+        ok=!se&&!te&&!me;
+        if(!se)settings=s;if(!te)teams=t||[];
+        if(!me){const rows=activeMatchesOnly_v173y(m||[]);matches=window.csmPointMerge_v2051?window.csmPointMerge_v2051(rows):rows;}
+        if(settings)renderAll();
+        if(typeof ensureVisibleSection==='function')ensureVisibleSection();
+        window.csmPointSyncRead_v2051?.(ok);
+        if(ok)loadErrorShown_v2051='';else if(currentSection!=='score'){const msg=(se||te||me)?.message||'Connexion indisponible';if(msg!==loadErrorShown_v2051){loadErrorShown_v2051=msg;alert('Actualisation incomplète : '+msg+'. Dernières données disponibles conservées.');}}
+      }catch(e){ok=false;window.csmPointSyncRead_v2051?.(false);console.warn('Actualisation interrompue',e);}
+    }while(loadAgain_v2051&&navigator.onLine!==false);
+    return ok;
+  })().finally(()=>{loadInFlight_v2051=null;});
+  return loadInFlight_v2051;
 };
 
 async function archiveAllMatchesForReset_v173y() {
@@ -7318,6 +7326,7 @@ window.CSM_BUILD = 'v20.47-protection-saisies-admin';
   }
   function canStart() {
     if (!allowed()) throw new Error('Mode Admin requis.');
+    if (window.csmPointHasPending_v2051?.()) throw new Error('Des points sont encore en attente sur cet appareil. Vérifie leur synchronisation.');
     if (!window.adminDraftCanRestore_v2049?.()) throw new Error('Enregistre ou annule les saisies Admin avant la restauration.');
   }
   function lock(value) {
@@ -7361,7 +7370,7 @@ window.CSM_BUILD = 'v20.47-protection-saisies-admin';
     try{
       // Les sauvegardes antérieures à la V20.50 ne contiennent pas le verrou de session.
       // Une restauration ne doit jamais réactiver une ancienne session d'arbitrage.
-      const targetForRestore={...restoreTarget,matches:restoreTarget.matches.map(m=>({...m,ref_session_id:null}))};
+      const targetForRestore={...restoreTarget,matches:restoreTarget.matches.map(m=>({...m,ref_session_id:null,point_actions:{}}))};
       const response=await client.rpc('csm_restore_tournament_v2049',{p_target:targetForRestore,p_expected:before,p_code:secret});
       if(response.error)throw new Error(response.error.message||'Réponse serveur en erreur');
       if(!response.data || response.data.restored!==true)throw new Error('Confirmation du serveur manquante.');
@@ -7473,7 +7482,7 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
   readAnyStartedAtForMatch=function(m){if(m&&Object.hasOwn(m,'ref_session_id')&&m.status==='live')return m.started_at||'';return readStartBefore(m);};
   const warnBefore=maybeWarnChronoEnded;
   maybeWarnChronoEnded=function(m){if(canEditMatch(m))return warnBefore(m);};
-  async function fresh(id){const r=await client.from('matches').select('*').eq('id',id).single();if(r.error||!r.data)throw new Error(r.error?.message||'Match introuvable.');if(!Object.hasOwn(r.data,'ref_session_id'))throw new Error('Migration SQL V20.50 manquante.');return r.data;}
+  async function fresh(id){const r=await client.from('matches').select('*').eq('id',id).single();if(r.error||!r.data)throw new Error(r.error?.message||'Match introuvable.');if(!Object.hasOwn(r.data,'ref_session_id')||!Object.hasOwn(r.data,'point_actions'))throw new Error('Migration SQL V20.51 manquante.');return r.data;}
   function filterValue(q,col,value){return value==null?q.is(col,null):q.eq(col,value);}
   async function cas(m,payload){
     let q=client.from('matches').update(payload).eq('id',m.id).eq('status',m.status);
@@ -7497,28 +7506,13 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
     const code=askRefCodeForMatch(m);if(!code)return;
     const check=await client.from('matches').select('id').eq('court',m.court).eq('status','live').neq('id',m.id).limit(1);
     if(check.error||check.data?.length)throw new Error(check.error?.message||'Terrain déjà occupé.');
-    const t=token(),payload={status:'live',ref_session_id:t};
+    const t=token(),payload={status:'live',ref_session_id:t,point_actions:{}};
     if(isBracketMatch(m)){const r=teamNameFromRefCode(code);if(r)payload.referee_team=r;}
     const updated=await cas(m,payload);
     clearRuntime(m);try{saveServiceHistory(m.id,[]);}catch(_){};save(updated,t,code);activeScoreMatchId=m.id;await loadData();
   });};
   openLiveMatch=function(id){return guarded(id,async()=>{const m=await fresh(id);assertOwner(m);activeScoreMatchId=m.id;await loadData();});};
   startMatchChrono=async function(id){return guarded(id,async()=>{const m=await fresh(id);assertOwner(m);if(!isTimedScoreMatch_v1919(m)||m.started_at)return;const t=new Date().toISOString();await cas(m,{started_at:t});saveLocalStartedTime(m.id,t);await loadData();});};
-  changePoint=async function(id,side,delta){return guarded(id,async()=>{
-    if(!['a','b'].includes(side)||![-1,1].includes(delta))return;
-    const m=await fresh(id);assertOwner(m);
-    const a=num(m,'a'),b=num(m,'b');
-    if(delta>0&&isPointsBrassage_v2037(m)&&pointsReached_v2038(a,b))return;
-    if(delta<0&&num(m,side)<=0)return;
-    const nextA=a+(side==='a'?delta:0),nextB=b+(side==='b'?delta:0);
-    const payload={score_a:nextA,score_b:nextB};
-    // Préserve le comportement historique : premier point avant lancement manuel démarre le chrono.
-    if(isTimedScoreMatch_v1919(m)&&!m.started_at)payload.started_at=new Date().toISOString();
-    await cas(m,payload);if(payload.started_at)saveLocalStartedTime(m.id,payload.started_at);
-    try{syncServiceHistoryAfterPoint(m,side,delta,nextA,nextB);}catch(_){};await loadData();
-  });};
-  addPoint=function(id,side){return changePoint(id,side,1);};
-  undoPoint=function(id){const m=find(id);if(m)return changePoint(id,num(m,'a')>=num(m,'b')?'a':'b',-1);};
   function finalError(m,a,b){if(![a,b].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=2147483647))return 'Saisis deux scores entiers positifs ou nuls.';return validateFinalScore({...m,score_a:a,score_b:b});}
   async function finish(m,a,b){
     assertOwner(m);const invalid=finalError(m,a,b);if(invalid)throw new Error(invalid);
@@ -7528,7 +7522,7 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
   }
   finishMatch=async function(id){return guarded(id,async()=>{const m=await fresh(id);assertOwner(m);const a=num(m,'a'),b=num(m,'b'),invalid=finalError(m,a,b);if(invalid)throw new Error(invalid);if(!confirm(`Confirmer le score ?\n${m.team_a} ${a} – ${b} ${m.team_b}`))return;await finish(m,a,b);proposeNextMatchAfterFinish(m);});};
   // Reprise : aucun effacement du score ni du chronomètre. L'ancien jeton ne peut plus écrire.
-  async function take(m){const wasLocal=sessionMatches(m);const t=token();const updated=await cas(m,{ref_session_id:t});clearRuntime(m);if(!wasLocal)try{saveServiceHistory(m.id,[]);}catch(_){};save(updated,t,'',true);activeScoreMatchId=m.id;if(updated.started_at)saveLocalStartedTime(m.id,updated.started_at);return updated;}
+  async function take(m){const wasLocal=sessionMatches(m);const t=token();const updated=await cas(m,{ref_session_id:t,point_actions:{}});clearRuntime(m);if(!wasLocal)try{saveServiceHistory(m.id,[]);}catch(_){};save(updated,t,'',true);activeScoreMatchId=m.id;if(updated.started_at)saveLocalStartedTime(m.id,updated.started_at);return updated;}
   const dialog=document.getElementById('adminLiveDialog');
   let selected=null,working=false;
   const el=id=>document.getElementById(id);
@@ -7537,6 +7531,7 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
   function paint(m){selected=m;el('adminLiveMeta').textContent=`${m.phase} · ${m.round||m.pool||''} · Terrain ${m.court||'—'} · Arbitre : ${m.referee_team||'libre'}`;el('adminLiveA').textContent=m.team_a;el('adminLiveB').textContent=m.team_b;el('adminLiveScoreA').value=num(m,'a');el('adminLiveScoreB').value=num(m,'b');}
   window.adminManageLive_v2050=async function(){
     if(!adminUnlocked||currentSection!=='admin'||working||dialog.open)return;
+    if(window.csmPointHasPending_v2051?.())return alert('Des points sont en attente sur cet appareil. Vérifie leur synchronisation dans Saisie match.');
     if(!window.adminDraftCanRestore_v2049?.())return alert('Enregistre ou annule les saisies Admin avant de gérer un match.');
     const choice=await chooseResetMatch_v20481(true);if(!choice||!adminUnlocked||currentSection!=='admin')return;
     try{const m=await fresh(choice.id);if(m.status!=='live')throw new Error('Ce match n’est plus en cours.');paint(m);el('adminLiveStatus').textContent='';dialog.showModal();}catch(e){alert(e.message||e);}
@@ -7545,6 +7540,7 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
   dialog.addEventListener('cancel',e=>{if(working)e.preventDefault();});
   async function action(kind){
     if(working||!selected||!adminUnlocked||currentSection!=='admin')return;
+    if(window.csmPointHasPending_v2051?.())return alert('Des points sont en attente sur cet appareil. Vérifie leur synchronisation dans Saisie match.');
     if(!window.adminDraftCanRestore_v2049?.())return alert('Enregistre ou annule les saisies Admin.');
     const aInput=el('adminLiveScoreA'),bInput=el('adminLiveScoreB');
     const a=kind==='correct'?(aInput.value===''?NaN:Number(aInput.value)):num(selected,'a');
@@ -7555,9 +7551,9 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
       if(m.status!=='live')throw new Error('Ce match n’est plus en cours.');
       if(['ref_session_id','score_a','score_b','started_at','team_a','team_b'].some(c=>m[c]!==selected[c])){paint(m);throw new Error('Le match a changé. Vérifie les scores actualisés et recommence.');}
       if(kind==='finish'||kind==='correct'){const invalid=finalError(m,a,b);if(invalid)throw new Error(invalid);}
-      const message=kind==='reset'?'Réinitialiser à 0–0 ? Le score et le chrono seront perdus.':kind==='take'?`Reprendre le contrôle du match à ${a}–${b} ? L’ancien appareil sera verrouillé.`:`Valider ${m.team_a} ${a} – ${b} ${m.team_b} ?`;
+      const message=kind==='reset'?'Réinitialiser à 0–0 ? Le score et le chrono seront perdus.':kind==='take'?`Reprendre le contrôle du match à ${a}–${b} ? L’ancien appareil sera verrouillé. Vérifie avec l’arbitre qu’aucun point n’est encore en attente.`:`Valider ${m.team_a} ${a} – ${b} ${m.team_b} ?`;
       if(!confirm(message)){el('adminLiveStatus').textContent='Action annulée.';return;}
-      if(kind==='reset'){await cas(m,{score_a:0,score_b:0,status:'pending',winner:null,started_at:null,completed_at:null,ref_session_id:null});clearRuntime(m);await loadData();dialog.close();return;}
+      if(kind==='reset'){await cas(m,{score_a:0,score_b:0,status:'pending',winner:null,started_at:null,completed_at:null,ref_session_id:null,point_actions:{}});clearRuntime(m);await loadData();dialog.close();return;}
       const owned=await take(m);selected=owned;
       if(kind==='take'){await loadData();dialog.close();show('score');return;}
       await finish(owned,a,b);dialog.close();
@@ -7565,5 +7561,123 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
     finally{setWorking(false);}
   }
   el('adminLiveTake').onclick=()=>action('take');el('adminLiveFinish').onclick=()=>action('finish');el('adminLiveCorrect').onclick=()=>action('correct');el('adminLiveReset').onclick=()=>action('reset');
-  window.CSM_BUILD='v20.50-reprise-arbitrage';
+  /* V20.51 : file FIFO persistante dans cet onglet, et action idempotente côté serveur. */
+  const queueKey='volley_point_queue_v2051';
+  const statusPanel=el('pointSyncPanel'), statusTextEl=el('pointSyncStatus');
+  const retryButton=el('pointSyncRetry'), discardButton=el('pointSyncDiscard');
+  let queues={}; let storageError=''; let connectedAt=0; let readFailed=false;
+  try { queues=JSON.parse(sessionStorage.getItem(queueKey)||'{}'); if(!queues||typeof queues!=='object'||Array.isArray(queues))throw Error(); }
+  catch(_){queues={};storageError='File locale inaccessible. Vérifie le stockage du navigateur.';}
+  const workers=new Set(), finishing=new Set(), blocked=new Map(), failures=new Map();
+  const pendingFor=id=>queues[String(id)]?.actions||[];
+  const totalPending=()=>Object.values(queues).reduce((n,q)=>n+q.actions.length,0);
+  function persist(next){try{sessionStorage.setItem(queueKey,JSON.stringify(next));queues=next;storageError='';return true;}catch(_){storageError='Impossible de sauvegarder les actions sur cet appareil. Aucun nouveau clic accepté.';return false;}}
+  function confirmedRow(m){return m&&m.point_actions&&typeof m.point_actions==='object'?m.point_actions:{};}
+  function projected(m){
+    const q=queues[String(m.id)]; if(!q||q.token!==m.ref_session_id||m.status!=='live'||blocked.has(String(m.id)))return m;
+    const applied=confirmedRow(m);let a=num(m,'a'),b=num(m,'b');
+    for(const action of q.actions){if(Object.hasOwn(applied,action.id))continue;if(action.side==='a')a=Math.max(0,a+action.delta);else b=Math.max(0,b+action.delta);}
+    return {...m,score_a:a,score_b:b,started_at:m.started_at||(isTimedScoreMatch_v1919(m)?q.actions[0]?.clickedAt||null:null)};
+  }
+  function paintSync(){
+    const m=find(activeScoreMatchId), count=totalPending();
+    statusPanel.hidden=currentSection!=='score'||(!count&&!m&&!storageError);
+    if(statusPanel.hidden)return;
+    let state='pending', msg='Vérification de la connexion…';
+    const firstBlocked=[...blocked.entries()].find(([id])=>pendingFor(id).length);
+    const firstFailure=[...failures.entries()].find(([id])=>pendingFor(id).length);
+    if(storageError){state='error';msg=storageError;}
+    else if(firstBlocked){state='error';msg=`Match #${firstBlocked[0]} : ${firstBlocked[1]} · ${count} action(s) à vérifier.`;}
+    else if(count){state='pending';msg=`${count} action(s) en attente de confirmation${navigator.onLine===false?' — hors connexion':firstFailure?' — nouvelle tentative nécessaire ou en cours':'…'}`;}
+    else if(navigator.onLine===false||readFailed||Date.now()-connectedAt>20000){state='pending';msg='Connexion non confirmée — les prochains points seront mis en attente.';}
+    else if(m&&!canEditMatch(m)){state='error';msg='Saisie verrouillée — aucune action en attente sur cet appareil.';}
+    else {state='ok';msg='✓ Tous les points saisis sur cet appareil sont enregistrés.';}
+    statusPanel.dataset.state=state;statusTextEl.textContent=msg;
+    retryButton.hidden=!count&&!readFailed&&!storageError;
+    discardButton.hidden=!firstBlocked;
+    // La validation du score et le démarrage manuel du chrono attendent la confirmation des actions.
+    if(m&&(pendingFor(m.id).length||navigator.onLine===false||finishing.has(String(m.id))))document.querySelectorAll('#courtView button.finish-btn').forEach(b=>b.disabled=true);
+    if(m&&(blocked.has(String(m.id))||finishing.has(String(m.id))))document.querySelectorAll('#courtView button.score-action').forEach(b=>b.disabled=true);
+    if(m&&finishing.has(String(m.id))){statusPanel.dataset.state='pending';statusTextEl.textContent='Validation du match en cours…';}
+  }
+  function repaint(){if(currentSection==='score')renderScoreSection();else paintSync();}
+  window.csmPointSyncRead_v2051=function(ok){readFailed=!ok;if(ok)connectedAt=Date.now();paintSync();};
+  // En cas de retour réseau ou de lecture concurrente, ne jamais reculer un score confirmé
+  // de la même session en raison d'une réponse ancienne. Une nouvelle session prime toujours.
+  window.csmPointMerge_v2051=function(rows){return rows.map(m=>{const old=find(m.id);if(old&&old.status==='live'&&m.status==='live'&&old.ref_session_id===m.ref_session_id&&Object.keys(confirmedRow(old)).length>Object.keys(confirmedRow(m)).length)return old;return m;});};
+  const renderBefore=renderMatchScoreboard;
+  renderMatchScoreboard=function(m){return renderBefore(projected(m));};
+  const sectionBefore=renderScoreSection;
+  renderScoreSection=function(){sectionBefore();paintSync();};
+  function applyConfirmed(row){
+    if(!row)return; const current=find(row.id);
+    if(current&&current.ref_session_id===row.ref_session_id&&current.status==='live'&&Object.keys(confirmedRow(current)).length<=Object.keys(confirmedRow(row)).length){matches=matches.map(m=>String(m.id)===String(row.id)?row:m);}
+  }
+  function removeHead(id,action){const q=queues[id];if(!q||q.actions[0]?.id!==action.id)return false;const next={...queues};const rest=q.actions.slice(1);if(rest.length)next[id]={...q,actions:rest};else delete next[id];return persist(next);}
+  async function sendWithTimeout(args){
+    let timer;const controller=new AbortController();
+    try{let request=client.rpc('csm_apply_point_v2051',args);if(typeof request.abortSignal==='function')request=request.abortSignal(controller.signal);
+      return await Promise.race([Promise.resolve(request),new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error('Délai réseau dépassé'));},10000);})]);
+    }finally{clearTimeout(timer);}
+  }
+  async function pump(id){
+    id=String(id);if(workers.has(id)||busy.has(id)||blocked.has(id)||!pendingFor(id).length||navigator.onLine===false)return;
+    workers.add(id);
+    try{
+      while(pendingFor(id).length&&navigator.onLine!==false&&!blocked.has(id)){
+        const q=queues[id],action=q.actions[0];
+        // Le token stocké localement est la session autorisée. Une reprise ne doit pas rejouer les anciennes actions.
+        if(read(id)?.token!==q.token){blocked.set(id,'Session locale remplacée. Compare le score officiel.');break;}
+        let response;
+        try{response=await sendWithTimeout({p_id:Number(id),p_session:q.token,p_action:action.id,p_side:action.side,p_delta:action.delta,p_clicked_at:action.clickedAt});}
+        catch(e){failures.set(id,e.message||String(e));readFailed=true;break;}
+        if(response.error){const msg=response.error.message||'Erreur serveur';failures.set(id,msg);readFailed=true;
+          if(response.error.code==='PGRST202'||response.error.code==='42883'||response.error.code==='42501')blocked.set(id,'Fonction de score indisponible : vérifie la migration V20.51.');break;}
+        if(response.data?.ok!==true||!response.data.match||!response.data.action){blocked.set(id,response.data?.message||'Réponse serveur non confirmée.');void loadData();break;}
+        const row=response.data.match, result=response.data.action;
+        if(String(row.id)!==id||row.ref_session_id!==q.token||!Object.hasOwn(confirmedRow(row),action.id)){blocked.set(id,'Confirmation incohérente. Vérifie le score officiel.');break;}
+        applyConfirmed(row);connectedAt=Date.now();readFailed=false;failures.delete(id);
+        if(!removeHead(id,action))break;
+        try{syncServiceHistoryAfterPoint(row,action.side,action.delta,result.a,result.b);if(row.started_at)saveLocalStartedTime(row.id,row.started_at);}catch(_){}
+        repaint();
+      }
+    }finally{workers.delete(id);repaint();}
+    // Recharger les autres écrans après la rafale, sans bloquer la file ni déclencher d'alerte réseau.
+    if(!pendingFor(id).length&&navigator.onLine!==false)void loadData();
+  }
+  changePoint=function(id,side,delta){
+    const k=String(id),m=find(id);if(!m||!canEditMatch(m)||finishing.has(k)||!['a','b'].includes(side)||![-1,1].includes(delta))return;
+    if(!Object.hasOwn(m,'point_actions')){storageError='Migration SQL V20.51 nécessaire avant de saisir les points.';paintSync();return;}
+    const q=queues[k];if(blocked.has(k)||(q&&q.token!==m.ref_session_id)){blocked.set(k,'Actions d’une ancienne session à vérifier.');paintSync();return;}
+    const p=projected(m),a=num(p,'a'),b=num(p,'b');
+    if(delta>0&&isPointsBrassage_v2037(m)&&pointsReached_v2038(a,b))return;
+    if(delta<0&&num(p,side)<=0)return;
+    if(pendingFor(k).length>=250){storageError='250 actions non confirmées : vérifie la connexion avant de continuer.';paintSync();return;}
+    const action={id:crypto.randomUUID(),side,delta,clickedAt:new Date().toISOString()};
+    if(!persist({...queues,[k]:{token:m.ref_session_id,actions:[...pendingFor(k),action]}})){paintSync();return;}
+    repaint();void pump(k);
+  };
+  addPoint=function(id,side){return changePoint(id,side,1);};
+  undoPoint=function(id){const m=find(id);if(m){const p=projected(m);return changePoint(id,num(p,'a')>=num(p,'b')?'a':'b',-1);}};
+  const finishBefore=finishMatch;
+  finishMatch=async function(id){const k=String(id);if(finishing.has(k))return;if(pendingFor(id).length||navigator.onLine===false||busy.has(k)){paintSync();return alert('Attends la confirmation de tous les points et le retour de la connexion avant de terminer le match.');}finishing.add(k);paintSync();try{return await finishBefore(id);}finally{finishing.delete(k);repaint();}};
+  const startBefore=startMatchChrono;
+  startMatchChrono=async function(id){if(pendingFor(id).length)return;try{return await startBefore(id);}finally{void pump(String(id));}};
+  retryButton.onclick=()=>{for(const id of Object.keys(queues)){blocked.delete(id);failures.delete(id);void pump(id);}void loadData();repaint();};
+  discardButton.onclick=async()=>{
+    const id=[...blocked.keys()].find(id=>pendingFor(id).length);if(!id||workers.has(id))return;
+    if(!confirm(`Abandonner les ${pendingFor(id).length} actions non confirmées du match #${id} ? Vérifie le score officiel avec l’arbitre. Les actions déjà enregistrées ne seront pas annulées.`))return;
+    // Un rejet explicite est requis, et le score serveur doit être accessible avant abandon.
+    if(navigator.onLine===false||!(await loadData()))return alert('Impossible de vérifier le score serveur. Les actions restent conservées.');
+    const next={...queues};delete next[id];if(persist(next)){blocked.delete(id);failures.delete(id);}repaint();
+  };
+  window.addEventListener('beforeunload',event=>{if(totalPending()){event.preventDefault();event.returnValue='';}});
+  window.addEventListener('offline',()=>{readFailed=true;paintSync();});
+  window.addEventListener('online',()=>{Object.keys(queues).forEach(id=>void pump(id));void loadData();});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&(currentSection==='score'||totalPending())){Object.keys(queues).forEach(id=>void pump(id));void loadData();}});
+  setInterval(()=>{if(currentSection==='score'||totalPending()){Object.keys(queues).forEach(id=>void pump(id));if(currentSection==='score'&&navigator.onLine!==false&&Date.now()-connectedAt>15000)void loadData();paintSync();}},3000);
+  // Les actions sont limitées à l'onglet courant et à son jeton. L'Admin doit arbitrer les actions en attente avant une reprise.
+  window.csmPointHasPending_v2051=()=>totalPending()>0;
+  window.CSM_BUILD='v20.51-points-securises';
+
 })();
