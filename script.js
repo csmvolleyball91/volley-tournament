@@ -208,6 +208,7 @@ async function loadData() {
 
   renderAll();
   ensureVisibleSection();
+  return !se && !te && !me;
 }
 
 // v20.32 — Navigation publique et historique réservé au mode admin.
@@ -1394,7 +1395,7 @@ Vainqueur : ${winner}`)) return;
   saveLocalCompletedTime(id, completedAt);
   const msg = document.getElementById('adminMsg');
   if (msg) msg.innerText = 'Score corrigé ✅ Classements recalculés automatiquement.';
-  await loadData();
+  await loadData(); return true;
 }
 
 async function saveSettings() {
@@ -1491,11 +1492,16 @@ async function saveRefCodes() {
   }
 
   for (const [teamName, code] of Object.entries(codeMap)) {
-    await client.from('matches').update({ access_code: code }).eq('referee_team', teamName);
+    const result = await client.from('matches').update({ access_code: code }).eq('referee_team', teamName).select('id');
+    if (result.error || (!result.data?.length && window.adminDraftDirty_v2047?.('code:' + teamName))) {
+      document.getElementById('adminMsg').innerText = 'Code non enregistré pour ' + teamName + ' : ' + (result.error?.message || 'aucun match attribué à cette équipe.');
+      await loadData(); return false;
+    }
+    window.adminDraftCommit_v2047?.('code:' + teamName);
   }
 
   document.getElementById('adminMsg').innerText = 'Codes arbitres sauvegardés ✅';
-  await loadData();
+  await loadData(); return true;
 }
 
 function withTeamAccessCodes(rows) {
@@ -2144,6 +2150,7 @@ async function assignRefsAndCodes() {
 client.channel('matches-live')
   .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, () => loadData())
   .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'settings' }, () => loadData())
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'teams' }, () => { if (adminUnlocked) void loadData(); })
   .subscribe();
 
 loadData();
@@ -3530,6 +3537,7 @@ loadData = async function() {
 
   renderAll();
   if (typeof ensureVisibleSection === 'function') ensureVisibleSection();
+  return !se && !te && !me;
 };
 
 async function archiveAllMatchesForReset_v173y() {
@@ -5409,7 +5417,7 @@ async function saveSettings() {
   payload.brassage_target_points = target;
   payload.brassage_win_by_two = advantage;
   const { error } = await client.from('settings').update(payload).eq('id', 1);
-  document.getElementById('adminMsg').innerText = error ? error.message : 'Configuration sauvegardée ✅'; await loadData();
+  document.getElementById('adminMsg').innerText = error ? error.message : 'Configuration sauvegardée ✅'; if (error) return false; await loadData(); return true;
 }
 async function saveTeams() {
   if (!adminUnlocked) return;
@@ -5653,9 +5661,10 @@ saveTeams = async function() {
     const result = realId
       ? await client.from('teams').update(payload).eq('id', realId)
       : await client.from('teams').insert(payload);
-    if (result.error) { document.getElementById('adminMsg').innerText = 'Erreur sauvegarde équipe : ' + result.error.message; return; }
+    if (result.error) { document.getElementById('adminMsg').innerText = 'Erreur sauvegarde équipe : ' + result.error.message; await loadData(); return false; }
+    window.adminDraftCommit_v2047?.('team:' + (realId ? 'id:' + realId : 'new:' + idx));
   }
-  document.getElementById('adminMsg').innerText = 'Noms et niveaux équipes sauvegardés ✅'; await loadData();
+  document.getElementById('adminMsg').innerText = 'Noms et niveaux équipes sauvegardés ✅'; await loadData(); return true;
 };
 
 resetScores = async function() {
@@ -7077,3 +7086,144 @@ window.CSM_BUILD = 'v20.43-classements-popup';
 window.CSM_BUILD = 'v20.44-maintien-ecran-arbitrage';
 
 window.CSM_BUILD = 'v20.46-saisie-match';
+
+
+/* v20.47 — Brouillons Admin locaux, indépendants de la synchronisation du tournoi. */
+(function initAdminDrafts_v2047() {
+  const panel = document.getElementById('adminPanel');
+  const notice = document.getElementById('adminDraftNotice');
+  const text = document.getElementById('adminDraftText');
+  const cancel = document.getElementById('adminDraftDiscard');
+  if (!panel || !notice || !text || !cancel) return;
+  const selector = 'input[id^="cfg"], select[id^="cfg"], [data-team-index], [data-team-level-index], [data-ref-code-team], input[id^="fixA_"], input[id^="fixB_"]';
+  const drafts = new Map(), baseline = new Map(), remote = new Map();
+  let busy = false, checking = false, rendering = false;
+  function identity(el) {
+    if (el.id.startsWith('cfg')) return {key:el.id, group:'settings'};
+    if (el.hasAttribute('data-ref-code-team')) {const group='code:'+el.dataset.refCodeTeam; return {key:group,group};}
+    if (el.id.startsWith('fixA_') || el.id.startsWith('fixB_')) return {key:el.id,group:'score:'+el.id.slice(5)};
+    const input=el.hasAttribute('data-team-index') ? el : el.closest('.team-edit-level')?.querySelector('[data-team-index]');
+    if (!input) return null;
+    const group='team:'+(input.dataset.teamRealId ? 'id:'+input.dataset.teamRealId : 'new:'+input.dataset.teamIndex);
+    return {key:group+(el===input?':name':':level'),group};
+  }
+  const value = el => el.type === 'checkbox' ? el.checked : el.value;
+  function fields() {
+    const map=new Map();
+    for (const el of panel.querySelectorAll(selector)) { const id=identity(el); if (id) map.set(id.key,{...id,el}); }
+    return map;
+  }
+  function snapshot() {
+    if (!adminUnlocked || busy || checking || rendering) return;
+    for (const [key,f] of fields()) {
+      if (!baseline.has(key)) continue;
+      const current=value(f.el), original=baseline.get(key);
+      if (current===remote.get(key) && !f.el.validity?.badInput) { drafts.delete(key); baseline.set(key,current); }
+      else if (current===original && !f.el.validity?.badInput && (!drafts.has(key) || remote.get(key)===original)) drafts.delete(key);
+      else drafts.set(key,{group:f.group, value:current, original, invalid:!!f.el.validity?.badInput});
+    }
+  }
+  function conflict(key,d) {
+    return !remote.has(key) || (remote.get(key)!==d.original && remote.get(key)!==d.value);
+  }
+  function paint() {
+    const conflicts=[...drafts].filter(([key,d])=>conflict(key,d)).length;
+    notice.hidden=!adminUnlocked || (!drafts.size && !busy && !checking);
+    text.textContent=checking?'Vérification des données avant enregistrement…':busy?'Enregistrement en cours…':conflicts?`${drafts.size} champ(s) non enregistré(s) — ${conflicts} conflit(s) : une donnée a changé ou disparu sur un autre appareil. Annule les modifications avant de les ressaisir.`:`${drafts.size} champ(s) non enregistré(s) — tes saisies sont protégées pendant les actualisations.`;
+    notice.classList.toggle('admin-draft-conflict',conflicts>0);
+    cancel.disabled=busy||checking;
+    for (const [key,f] of fields()) {
+      f.el.classList.toggle('admin-draft-field',drafts.has(key));
+      f.el.classList.toggle('admin-draft-field-conflict',drafts.has(key)&&conflict(key,drafts.get(key)));
+    }
+  }
+  function restore() {
+    const current=fields(); remote.clear();
+    for (const [key,f] of current) remote.set(key,value(f.el));
+    for (const key of [...baseline.keys()]) if (!current.has(key) && !drafts.has(key)) baseline.delete(key);
+    for (const [key,f] of current) {
+      const d=drafts.get(key), fresh=remote.get(key);
+      if (!d || fresh===d.value) { drafts.delete(key); baseline.set(key,fresh); continue; }
+      baseline.set(key,d.original);
+      if (f.el.type==='checkbox') f.el.checked=d.value;
+      else f.el.value=d.value;
+    }
+    refreshBrassageConfig_v2037();
+    paint();
+  }
+  const renderBefore=renderAdmin;
+  window.renderAdmin=renderAdmin=function() {
+    if (busy) return; // les autres écrans continuent d'être rendus par renderAll.
+    if (!adminUnlocked) { drafts.clear(); baseline.clear(); remote.clear(); renderBefore(); paint(); return; }
+    snapshot();
+    const active=document.activeElement;
+    const focused=active && panel.contains(active) && active.matches(selector) ? identity(active) : null;
+    // Un nombre partiellement saisi (ex. « - ») n'est pas récupérable via .value.
+    // Reporter uniquement ce rendu Admin jusqu'à la fin de la saisie.
+    if (focused && active.validity?.badInput) { paint(); return; }
+    const start=focused?active.selectionStart:null, end=focused?active.selectionEnd:null;
+    rendering=true;
+    try {
+    renderBefore();
+    if (!settings) { paint(); return; }
+    restore();
+    if (focused && currentSection==='admin') {
+      const el=fields().get(focused.key)?.el;
+      if (el && document.activeElement!==el) el.focus({preventScroll:true});
+      if (el && start!=null && end!=null) try {el.setSelectionRange(start,end);} catch (_) {}
+    }
+    } finally {rendering=false;}
+  };
+  panel.addEventListener('input',e=>{if(e.target.matches(selector)){snapshot();paint();}});
+  panel.addEventListener('change',e=>{if(e.target.matches(selector)){snapshot();paint();}});
+  function discard() { drafts.clear(); baseline.clear(); remote.clear(); renderAdmin(); }
+  cancel.addEventListener('click',()=>{if(!busy && !checking && confirm('Annuler toutes les modifications Admin non enregistrées ?')) discard();});
+  function canLeave() {
+    if(busy||checking){alert('Un enregistrement est en cours.');return false;}
+    snapshot();
+    if(!drafts.size)return true;
+    if(!confirm('Des modifications Admin ne sont pas enregistrées. Les abandonner ?'))return false;
+    discard();return true;
+  }
+  const showBefore=show;
+  show=function(id){if(currentSection==='admin' && id!=='admin' && !canLeave())return; return showBefore(id);};
+  const quitBefore=quitAdmin_v2033;
+  quitAdmin_v2033=function(){if(!canLeave())return;return quitBefore();};
+  window.addEventListener('beforeunload',e=>{snapshot();if(adminUnlocked&&(busy||checking||drafts.size)){e.preventDefault();e.returnValue='';}});
+  function commit(group) {
+    for (const [key,d] of [...drafts]) if(d.group===group){drafts.delete(key);baseline.set(key,d.value);}
+  }
+  window.adminDraftCommit_v2047=commit;
+  window.adminDraftDirty_v2047=group=>[...drafts.values()].some(d=>d.group===group);
+  function wrap(fn,groups) {
+    return async function(...args) {
+      if(!adminUnlocked||busy||checking)return;
+      snapshot();
+      const belongs=groups(...args);
+      const invalid=()=>[...drafts].some(([key,d])=>belongs(d.group)&&(conflict(key,d)||d.invalid));
+      if(invalid()){alert('Saisie en conflit ou invalide. Annule ou corrige les champs concernés avant de sauvegarder.');return;}
+      // Relire la base même si la publication Realtime des équipes n'est pas activée.
+      checking=true;panel.inert=true;paint();
+      let fresh=false;
+      try {fresh=(await loadData())===true;} catch (_) {}
+      finally {checking=false;panel.inert=false;paint();}
+      if(!fresh){alert('Données serveur indisponibles : enregistrement reporté. Tes saisies sont conservées.');return;}
+      if(invalid()){alert('Une donnée a changé sur le serveur. Vérifie le conflit avant de sauvegarder.');return;}
+      busy=true;panel.inert=true;paint();
+      let ok=false;
+      try {ok=(await fn.apply(this,args))===true;}
+      catch(e){document.getElementById('adminMsg').textContent='Enregistrement non confirmé : '+(e.message||e);}
+      finally {
+        if(ok)for(const d of [...drafts.values()])if(belongs(d.group))commit(d.group);
+        // Ne pas reprendre les anciennes valeurs DOM après un succès ou un enregistrement partiel.
+        baseline.clear();busy=false;panel.inert=false;renderAdmin();
+      }
+    };
+  }
+  saveSettings=wrap(saveSettings,()=>g=>g==='settings');
+  saveTeams=wrap(saveTeams,()=>g=>g.startsWith('team:'));
+  saveRefCodes=wrap(saveRefCodes,()=>g=>g.startsWith('code:'));
+  adminUpdateScore=wrap(adminUpdateScore,id=>g=>g==='score:'+id);
+  paint();
+})();
+window.CSM_BUILD = 'v20.47-protection-saisies-admin';

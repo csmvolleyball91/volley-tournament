@@ -3258,3 +3258,12 @@ th,
 }
 .scoreboard-full.scoreboard-polish-k .match-chrono.match-chrono-soon .chrono-value { color:#0b2854 !important; }
 .scoreboard-full.scoreboard-polish-k .match-chrono.match-chrono-ended .chrono-value { color:#991b1b !important; }
+
+/* v20.47 — Protection des saisies Admin */
+.admin-draft-notice { position:sticky; top:0; z-index:12; display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:10px 12px; background:#fff8df; color:#614700; border:1px solid #d6a829; border-radius:12px; }
+.admin-draft-notice[hidden] {display:none!important;}
+.admin-draft-notice p {margin:0;flex:1 1 200px;font-size:.86rem;font-weight:600;}
+.admin-draft-notice button {font-size:.8rem;}
+.admin-draft-notice.admin-draft-conflict {background:#fff0ed;border-color:#b91c1c;color:#991b1b;}
+.admin-draft-field {outline:2px solid #d6a829!important;outline-offset:1px;}
+.admin-draft-field-conflict {outline-color:#b91c1c!important;}

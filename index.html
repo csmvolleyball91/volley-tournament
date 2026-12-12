@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_46">
+  <link rel="stylesheet" href="style.css?v=20_47">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -154,6 +154,11 @@
         <span class="admin-lock-badge">Mode admin</span>
       </div>
 
+      <div id="adminDraftNotice" class="admin-draft-notice" hidden>
+        <p id="adminDraftText" role="status" aria-live="polite"></p>
+        <button type="button" id="adminDraftDiscard">Annuler les modifications</button>
+      </div>
+
       <div id="adminPromptTools" class="admin-prompt-tools">
         <button class="admin-big-action danger" onclick="adminForfeitPromptFlow()">Forfait avec score choisi</button>
         <button class="admin-big-action" onclick="adminResetPromptFlow()">Reset match sécurisé</button>
@@ -290,6 +295,6 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_46"></script>
+  <script src="script.js?v=20_47"></script>
 </body>
 </html>
