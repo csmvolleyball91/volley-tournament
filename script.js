@@ -179,7 +179,7 @@ function pauseStorageKey() {
 
 function getTournamentPauseMinutes() {
   const fromSettings = settings && settings.pause_minutes != null ? Number(settings.pause_minutes) : NaN;
-  if (!Number.isNaN(fromSettings) && fromSettings > 0) return fromSettings;
+  if (Number.isFinite(fromSettings) && fromSettings >= 0) return fromSettings;
   try {
     const v = Number(localStorage.getItem(pauseStorageKey()) || 0);
     return Number.isFinite(v) && v > 0 ? v : 0;
@@ -288,6 +288,7 @@ function phaseMatches(phase) {
 }
 
 function currentPhaseName() {
+  if(!matches.length)return 'Tournoi non généré';
   const live = matches.find(function(m) { return m.status === 'live' && m.team_a && m.team_b; });
   if (live) return live.phase || 'Phase en cours';
   const next = matches
@@ -366,7 +367,7 @@ function phaseDelayMinutes(phase) {
 function renderTimeline(phase) {
   const phases = ['Brassage 1', 'Brassage 2', 'Tableaux'];
   let activeIndex = phases.indexOf(phase);
-  if (activeIndex < 0 && phase !== 'Tournoi terminé') activeIndex = 2;
+  if (activeIndex < 0 && phase !== 'Tournoi terminé' && phase!=='Tournoi non généré') activeIndex = 2;
   if (phase === 'Tournoi terminé') activeIndex = phases.length;
   return phases.map(function(p, index) {
     const active = index === activeIndex;
@@ -2171,10 +2172,11 @@ async function assignRefsAndCodes() {
 client.channel('matches-live')
   .on('postgres_changes', { event: '*', schema: 'public', table: 'matches' }, () => loadData())
   .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'settings' }, () => loadData())
-  .on('postgres_changes', { event: '*', schema: 'public', table: 'teams' }, () => { if (adminUnlocked) void loadData(); })
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'teams' }, () => { void loadData(); })
   .subscribe();
 
 loadData();
+window.addEventListener('focus',()=>void loadData());
 setInterval(function(){ if (currentSection === 'publicView') renderPublicView(); }, 10000);
 
 
@@ -3525,8 +3527,7 @@ loadData = function() {
         const {data:t,error:te}=await client.from('teams').select('*').order('id');
         const {data:m,error:me}=await client.from('matches').select('*').order('scheduled_time').order('court');
         ok=!se&&!te&&!me;
-        if(!se)settings=s;if(!te)teams=t||[];
-        if(!me){const rows=activeMatchesOnly_v173y(m||[]);matches=window.csmPointMerge_v2051?window.csmPointMerge_v2051(rows):rows;}
+        if(ok){settings=s;teams=t||[];const rows=activeMatchesOnly_v173y(m||[]);matches=window.csmPointMerge_v2051?window.csmPointMerge_v2051(rows):rows;if(!teams.length&&!matches.length){activeScoreMatchId=null;matchEditCodes={};const dialog=document.getElementById('teamHistoryDialog');if(dialog?.open)dialog.close();}}
         if(settings)renderAll();
         if(typeof ensureVisibleSection==='function')ensureVisibleSection();
         window.csmPointSyncRead_v2051?.(ok);
@@ -3719,7 +3720,7 @@ renderTimeline = function(phase) {
   const phases = ['Brassage 1', 'Brassage 2', 'Tableaux'];
   let activeIndex = phases.indexOf(phase);
   if (phase === 'Tableau principal' || phase === 'Consolante') activeIndex = 2;
-  if (activeIndex < 0 && phase !== 'Tournoi terminé') activeIndex = 2;
+  if (activeIndex < 0 && phase !== 'Tournoi terminé' && phase!=='Tournoi non généré') activeIndex = 2;
   if (phase === 'Tournoi terminé') activeIndex = phases.length;
   return phases.map(function(p, index) {
     const active = index === activeIndex;
@@ -4355,9 +4356,9 @@ function renderSubtitle_v1917_forced() {
   const el = document.getElementById('subtitle');
   if (!el) return;
   const phase = (typeof currentPhaseName === 'function') ? currentPhaseName() : '';
-  if (!phase || phase === 'Tournoi terminé') {
+  if (!matches.length || !phase || phase === 'Tournoi terminé') {
     el.innerHTML = 'Phase en cours : aucun match à venir<br>' +
-      getTournamentTeamCount() + ' équipes · ' + (settings.courts_count || '-') + ' terrains';
+      activeTeams().length + ' équipes · ' + (settings.courts_count || '-') + ' terrains';
     return;
   }
   const startLabel = (settings && settings.start_time) ? settings.start_time : '09:30';
@@ -5448,7 +5449,7 @@ async function saveSettings() {
     const fresh=await client.from('matches').select('*');if(fresh.error){alert('Impossible de vérifier le tournoi : '+fresh.error.message);return false;}
     const active=(fresh.data||[]).filter(m=>!isArchivedMatch_v173y(m));
     if(active.some(matchStarted_v2059)){alert('Le tournoi a déjà commencé. Sauvegarde le tournoi et effectue un reset complet avant de modifier sa structure.');return false;}
-    if(active.length&&!confirm('Cette nouvelle structure supprimera le planning non commencé. Les inscriptions sont conservées. Il faudra générer le Brassage 1 avec Reset complet tournoi. Continuer ?'))return false;
+    if(active.length&&!confirm('Cette nouvelle structure nécessite de régénérer le planning non commencé. Les inscriptions sont conservées. Continuer ?'))return false;
   }
   const finalTarget=readNum('cfgBracketTarget');
   if(!Number.isInteger(finalTarget)||finalTarget<1||finalTarget>99){alert('Phases finales : indique un nombre entier de points entre 1 et 99.');return false;}
@@ -5480,7 +5481,7 @@ async function saveSettings() {
     if(started){alert(started.phase+' a déjà commencé : ses règles et ses durées ne peuvent plus être modifiées. L’autre brassage reste configurable tant qu’il n’a pas commencé.');return false;}
   }
   const {error}=await client.from('settings').update(payload).eq('id',1);
-  document.getElementById('adminMsg').innerText=error?error.message:(structureChanged?'Configuration sauvegardée. Génère le Brassage 1 via Reset complet tournoi.':'Configuration sauvegardée ✅');if(error)return false;await loadData();return true;
+  document.getElementById('adminMsg').innerText=error?error.message:(structureChanged?'Configuration sauvegardée. Lance « Générer le Brassage 1 » pour actualiser le planning.':'Configuration sauvegardée ✅');if(error)return false;await loadData();return true;
 }
 async function saveTeams() {
   if (!adminUnlocked) return;
@@ -5663,7 +5664,7 @@ teamRowForAdmin = function(index){
   const existing = sorted[index - 1];
   const desired = registeredCount_v2060();
   if (existing) return { ...existing, __index:index, __new:false };
-  return { id:null, __index:index, name:defaultTeamNameByIndex(index), level:'Loisir', initial_pool:poolLabelForTeamIndex(index, desired), __new:true };
+  return { id:null, __index:index, name:'', level:'', initial_pool:poolLabelForTeamIndex(index, desired), __new:true };
 };
 
 ensureConfiguredTeamsInDb = async function(){
@@ -5704,7 +5705,7 @@ renderAdmin = function() {
         const idx = Number(t.__index || t.id);
         const poolLabel = poolLabelForTeamIndex(idx, desired);
         const realId = t.id == null ? '' : String(t.id);
-        return `<div class="team-edit team-edit-level ${t.__new ? 'team-edit-new' : ''}"><span>${poolLabel}${String(idx).padStart(2,'0')}</span><input data-team-index="${idx}" data-team-real-id="${escapeAttr(realId)}" data-team-new="${t.__new ? '1' : '0'}" data-team-pool="${poolLabel}" value="${escapeAttr(t.name)}" /><select data-team-level-index="${idx}"><option value="Loisir" ${levelShort(t.level)==='LOISIR'?'selected':''}>Loisir</option><option value="Dép" ${levelShort(t.level)==='DEP'?'selected':''}>Dép</option><option value="Rég" ${levelShort(t.level)==='REG'?'selected':''}>Rég</option><option value="Nat" ${levelShort(t.level)==='NAT'?'selected':''}>Nat</option></select></div>`;
+        return `<div class="team-edit team-edit-level ${t.__new ? 'team-edit-new' : ''}"><span>${poolLabel}${String(idx).padStart(2,'0')}</span><input data-team-index="${idx}" data-team-real-id="${escapeAttr(realId)}" data-team-new="${t.__new ? '1' : '0'}" data-team-pool="${poolLabel}" placeholder="Nom de l’équipe" value="${escapeAttr(t.name)}" /><select data-team-level-index="${idx}"><option value="" ${!t.level?'selected':''}>Choisir le niveau</option><option value="Loisir" ${levelShort(t.level)==='LOISIR'?'selected':''}>Loisir</option><option value="Dép" ${levelShort(t.level)==='DEP'?'selected':''}>Dép</option><option value="Rég" ${levelShort(t.level)==='REG'?'selected':''}>Rég</option><option value="Nat" ${levelShort(t.level)==='NAT'?'selected':''}>Nat</option></select></div>`;
       }).join('');
   }
   renderAdminForfeit(); renderAdminMatchReset(); renderAdminScoreCorrections();
@@ -5713,12 +5714,21 @@ renderAdmin = function() {
 saveTeams = async function() {
   if (!adminUnlocked) return;
   const inputs = [...document.querySelectorAll('[data-team-index]')];
+  const names = new Set();
+  for (const input of inputs) {
+    const name=input.value.trim(), level=document.querySelector(`[data-team-level-index="${input.dataset.teamIndex}"]`)?.value;
+    const canonical=name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+    if(!name||canonical==='a definir'||name.length>120||/[<>\x00-\x1f\x7f]/.test(name)||!['Loisir','Dép','Rég','Nat'].includes(level)||names.has(canonical)){
+      alert('Renseigne tous les noms et niveaux, sans doublons, avant de sauvegarder les inscriptions.');return false;
+    }
+    names.add(canonical);
+  }
   for (const input of inputs) {
     const idx = Number(input.dataset.teamIndex);
     const realId = input.dataset.teamRealId ? Number(input.dataset.teamRealId) : null;
     const sel = document.querySelector(`[data-team-level-index="${idx}"]`);
     const poolLabel = input.dataset.teamPool || poolLabelForTeamIndex(idx, registeredCount_v2060());
-    const payload = { name: input.value || defaultTeamNameByIndex(idx), initial_pool: poolLabel };
+    const payload = { name: input.value.trim(), initial_pool: poolLabel };
     if (sel) payload.level = sel.value;
     const result = realId
       ? await client.from('teams').update(payload).eq('id', realId)
@@ -5729,35 +5739,79 @@ saveTeams = async function() {
   document.getElementById('adminMsg').innerText = 'Noms et niveaux équipes sauvegardés ✅'; await loadData(); return true;
 };
 
-resetScores = async function() {
-  if (!adminUnlocked) return;
-  const invalid=validateFormat_v2059(settings);if(invalid)return alert(invalid);
-  if (!confirm('Reset complet du tournoi ?\n\nTous les matchs seront supprimés de la base, puis le Brassage 1 sera recréé.\n\nLes noms et niveaux des équipes sont conservés.')) return;
-  const adminMsg = document.getElementById('adminMsg');
-  try {
-    if (adminMsg) adminMsg.innerText = 'Reset complet en cours...';
-    try {
-      (matches || []).forEach(function(m) { if (typeof clearMatchRuntimeLocalState === 'function') clearMatchRuntimeLocalState(m.id); });
-      if (typeof clearAllVolleyLocalStorage_v173x === 'function') clearAllVolleyLocalStorage_v173x();
-      localStorage.removeItem(activeMatchStorageKey());
-    } catch(e) {}
-    activeScoreMatchId = null;
-
-    await ensureConfiguredTeamsInDb();
-    const rows = generateBrassage1Rows();
-    if(!validatePhaseStructure_v2059(rows))throw new Error('Poules incohérentes : vérifie notamment les noms des équipes.');
-    const rpc = await client.rpc('reset_tournament_matches');
-    if (rpc.error) throw new Error('suppression matchs : ' + rpc.error.message);
-    const ins = await client.from('matches').insert(rows);
-    if (ins.error) throw new Error('création Brassage 1 : ' + ins.error.message);
-
-    await loadData();
-    try { const phaseFilter = document.getElementById('phaseFilter'); if (phaseFilter) phaseFilter.value = 'Brassage 1'; renderPlanning(); } catch(e) {}
-    if (adminMsg) adminMsg.innerText = `Reset complet OK ✅ ${rows.length} matchs Brassage 1 créés. Build ${window.CSM_BUILD}`;
-  } catch(e) {
-    if (adminMsg) adminMsg.innerText = 'Reset bloqué ❌ ' + e.message;
-    alert('Reset bloqué : ' + e.message);
-  }
+let tournamentMutationBusy_v2063=false;
+function tournamentAdminAvailable_v2063(){
+  if(!adminUnlocked||tournamentMutationBusy_v2063)return false;
+  if(window.csmPointHasPending_v2051?.()){alert('Des points sont encore en attente sur cet appareil. Vérifie leur synchronisation.');return false;}
+  if(!window.adminDraftCanRestore_v2049?.()){alert('Enregistre ou annule les saisies Admin avant cette opération.');return false;}
+  return true;
+}
+function tournamentMessage_v2063(text){const el=document.getElementById('adminMsg');if(el)el.textContent=text;}
+async function tournamentCount_v2063(table){
+  const r=await client.from(table).select('id',{count:'exact',head:true});
+  if(r.error||!Number.isSafeInteger(r.count))throw new Error('Lecture '+table+' non confirmée : '+(r.error?.message||'nombre de lignes indisponible'));
+  return r.count;
+}
+function clearTournamentRuntime_v2063(full=true){
+  clearAllVolleyLocalStorage_v173x();
+  if(full){try{localStorage.removeItem('csm_favorite_team_v1');}catch(_){}window.csmFavoriteReset_v2063?.();}
+  activeScoreMatchId=null;matchEditCodes={};
+  const dialog=document.getElementById('teamHistoryDialog');if(dialog?.open)dialog.close();
+  resetPlanningFilters_v2042();
+}
+async function generateBrassage1_v2063(){
+  if(!tournamentAdminAvailable_v2063())return;
+  tournamentMutationBusy_v2063=true;
+  const panel=document.getElementById('adminPanel');
+  try{
+    if(!(await loadData()))throw new Error('Données serveur indisponibles.');
+    const invalid=validateFormat_v2059(settings);if(invalid)throw new Error(invalid);
+    const list=registeredTeams_v2060();
+    if(list.length!==registeredCount_v2060()||list.some(t=>!String(t.name||'').trim()||!String(t.level||'').trim()))throw new Error('Enregistre ou importe toutes les équipes et leurs niveaux avant de générer le Brassage 1.');
+    const started=matches.some(matchStarted_v2059);
+    const rows=generateBrassage1Rows();
+    if(!rows.length||!validatePhaseStructure_v2059(rows))throw new Error('Poules incohérentes : vérifie notamment les noms des équipes.');
+    if(!confirm(started?
+      `⚠️ Recommencer au Brassage 1 ? Tous les matchs et résultats existants seront supprimés (fais une sauvegarde avant). ${rows.length} matchs B1 seront créés ; les équipes, niveaux et pointages seront conservés.`:
+      `Générer le Brassage 1 ? ${rows.length} matchs seront créés. Le planning non commencé sera remplacé. Les équipes, niveaux et pointages sont conservés.`))return;
+    if(panel)panel.inert=true;
+    tournamentMessage_v2063('Génération du Brassage 1 en cours…');
+    const rpc=await client.rpc('reset_tournament_matches');
+    if(rpc.error)throw new Error('Suppression des anciens matchs : '+rpc.error.message);
+    if(await tournamentCount_v2063('matches')!==0)throw new Error('Des matchs restent en base. Aucun nouveau match généré.');
+    const ins=await client.from('matches').insert(rows);
+    if(ins.error)throw new Error('Création du Brassage 1 : '+ins.error.message);
+    if(!(await loadData())||matches.length!==rows.length||matches.some(m=>m.phase!=='Brassage 1'))throw new Error('Génération non confirmée : actualise le tournoi.');
+    clearTournamentRuntime_v2063(false);
+    tournamentMessage_v2063(`Brassage 1 généré ✅ ${rows.length} matchs.`);
+  }catch(e){tournamentMessage_v2063('Génération interrompue : '+e.message);alert(e.message);}
+  finally{if(panel)panel.inert=false;tournamentMutationBusy_v2063=false;}
+}
+resetScores = async function(){
+  if(!tournamentAdminAvailable_v2063())return;
+  tournamentMutationBusy_v2063=true;
+  const panel=document.getElementById('adminPanel');
+  try{
+    if(!(await loadData()))throw new Error('Données serveur indisponibles.');
+    const teamCount=await tournamentCount_v2063('teams'),matchCount=await tournamentCount_v2063('matches');
+    if(!confirm(`⚠️ RESET INTÉGRAL DU TOURNOI ?\n\n${teamCount} équipes et ${matchCount} matchs (archives comprises) seront supprimés définitivement : noms, niveaux, présences, absences, arbitrages, codes, scores, classements et sessions.\n\nAucun Brassage ne sera généré. La configuration (nombre prévu d’équipes, terrains, horaires et règles) sera conservée. Fais une sauvegarde au préalable.`))return;
+    const code=prompt('Saisis la clé privée de reset V20.63 (fournie dans la migration SQL).','');
+    if(code===null)return;
+    if(!/^[a-f0-9]{64}$/.test(code.trim()))throw new Error('Clé de reset invalide (64 caractères hexadécimaux attendus).');
+    if(panel)panel.inert=true;
+    tournamentMessage_v2063('Reset intégral en cours…');
+    const r=await client.rpc('csm_reset_tournament_v2063',{p_code:code.trim(),p_expected_teams:teamCount,p_expected_matches:matchCount});
+    if(r.error)throw new Error(r.error.code==='PGRST202'||r.error.code==='42883'?'Migration SQL V20.63 non installée. Aucune suppression effectuée.':r.error.message);
+    if(r.data?.reset!==true||r.data?.teams_remaining!==0||r.data?.matches_remaining!==0)throw new Error('Le serveur n’a pas confirmé le reset.');
+    // Ne jamais afficher un succès sur la seule foi de la suppression demandée.
+    const [remainingTeams,remainingMatches]=await Promise.all([tournamentCount_v2063('teams'),tournamentCount_v2063('matches')]);
+    if(remainingTeams!==0||remainingMatches!==0)throw new Error('Des lignes restent en base ou ont été recréées : actualise et contrôle le tournoi.');
+    if(!(await loadData())||teams.length||matches.length)throw new Error('Reset serveur confirmé mais actualisation incomplète. Recharge la page.');
+    clearTournamentRuntime_v2063();
+    renderAll();renderScoreSection();
+    tournamentMessage_v2063('Reset intégral réussi ✅ 0 équipe · 0 match. Importe les inscriptions, puis génère le Brassage 1.');
+  }catch(e){tournamentMessage_v2063('Reset non confirmé : '+e.message);alert(e.message);}
+  finally{if(panel)panel.inert=false;tournamentMutationBusy_v2063=false;}
 };
 
 console.log(window.CSM_BUILD);
@@ -5792,6 +5846,7 @@ console.log(window.CSM_BUILD);
     if (!codesDiv) return;
     if (!adminUnlocked) { codesDiv.innerHTML = '<div class="card">Déverrouille l’admin pour voir les codes arbitres.</div>'; return; }
     const list = (typeof activeTeams === 'function' ? activeTeams() : (teams || [])).slice();
+    if(!list.length){codesDiv.innerHTML='<div class="card">Aucune équipe enregistrée. Aucun code arbitre.</div>';return;}
     const codeMap = typeof buildTeamRefCodeMap === 'function' ? buildTeamRefCodeMap(false) : {};
     const refCountByPhase = { 'Brassage 1': {}, 'Brassage 2': {} };
     ['Brassage 1','Brassage 2'].forEach(function(phase){
@@ -6477,6 +6532,7 @@ function renderBrackets() {
   const bracketDiv = document.getElementById('bracketsView');
   if (!rankDiv || !bracketDiv) return;
 
+  if(!matches.length){rankDiv.innerHTML='<div class="card">Aucun classement disponible.</div>';bracketDiv.innerHTML='<div class="card">Aucun tableau généré pour le moment.</div>';return;}
   const ranking = (typeof globalRanking === 'function') ? globalRanking() : [];
   const td = teamHistoryLink_v2029;
   const esc = (v) => (typeof escapeHtml === 'function') ? escapeHtml(v) : String(v || '');
@@ -6673,7 +6729,7 @@ function renderBrackets() {
     const rows = getRows();
     const toolbar = document.createElement('div');
     toolbar.className = 'arrival-toolbar';
-    toolbar.innerHTML = '<div class="arrival-toolbar-head"><strong id="arrivalSummary" aria-live="polite"></strong><button type="button" id="arrivalReset">Réinitialiser les présences</button></div><progress id="arrivalProgress" aria-label="Équipes arrivées" max="1" value="0"></progress><p class="small">Coche une équipe dès son arrivée. Déclare absentes uniquement les équipes qui ne participent pas. Les équipes en attente restent dans le tournoi. Absences modifiables avant le premier match. Le reset des matchs conserve les statuts.</p><p id="arrivalStatus" class="small" role="status"></p>';
+    toolbar.innerHTML = '<div class="arrival-toolbar-head"><strong id="arrivalSummary" aria-live="polite"></strong><button type="button" id="arrivalReset">Réinitialiser les présences</button></div><progress id="arrivalProgress" aria-label="Équipes arrivées" max="1" value="0"></progress><p class="small">Coche une équipe dès son arrivée. Déclare absentes uniquement les équipes qui ne participent pas. Les équipes en attente restent dans le tournoi. Absences modifiables avant le premier match. La génération du B1 conserve les statuts ; le reset intégral supprime les inscriptions.</p><p id="arrivalStatus" class="small" role="status"></p>';
     list.prepend(toolbar);
     toolbar.querySelector('#arrivalReset').addEventListener('click', resetArrivals);
     rows.forEach(row => {
@@ -7003,6 +7059,7 @@ function refreshFavoriteUpcoming_v2041(name) {
   }
   function refresh() {
     const list = availableTeams();
+    if(settings&&!teams.length&&favorite){favorite=null;try{localStorage.removeItem(key);}catch(_){}}
     const signature = JSON.stringify(list.map(t => [String(t.id), t.name]));
     if (signature !== listSignature) {
       select.replaceChildren(new Option('Choisir une équipe', ''));
@@ -7039,6 +7096,7 @@ function refreshFavoriteUpcoming_v2041(name) {
     } catch(e) { storageUnavailable = true; }
     refresh();
   });
+  window.csmFavoriteReset_v2063=()=>{favorite=null;refresh();};
   const before = renderAll;
   renderAll = function() { before(); refresh(); };
   window.addEventListener('storage', event => {
@@ -7721,7 +7779,7 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
     if(m&&finishing.has(String(m.id))){statusPanel.dataset.state='pending';statusTextEl.textContent='Validation du match en cours…';}
   }
   function repaint(){if(currentSection==='score')renderScoreSection();else paintSync();}
-  window.csmPointSyncRead_v2051=function(ok){readFailed=!ok;if(ok)connectedAt=Date.now();paintSync();};
+  window.csmPointSyncRead_v2051=function(ok){readFailed=!ok;if(ok){connectedAt=Date.now();if(!teams.length&&!matches.length&&totalPending()){persist({});blocked.clear();failures.clear();}}paintSync();};
   // En cas de retour réseau ou de lecture concurrente, ne jamais reculer un score confirmé
   // de la même session en raison d'une réponse ancienne. Une nouvelle session prime toujours.
   window.csmPointMerge_v2051=function(rows){return rows.map(m=>{const old=find(m.id);if(old&&old.status==='live'&&m.status==='live'&&old.ref_session_id===m.ref_session_id&&Object.keys(confirmedRow(old)).length>Object.keys(confirmedRow(m)).length)return old;return m;});};

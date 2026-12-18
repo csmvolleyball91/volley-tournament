@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_62">
+  <link rel="stylesheet" href="style.css?v=20_63">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 </head>
 <body>
@@ -240,7 +240,7 @@
             <label><span>Départ tournoi</span><input id="cfgStart" type="time" /></label>
             <label><span>Pause entre brassage 1 et 2 (min)</span><input id="cfgRoundBreak" type="number" /></label>
             <label><span>Nombre de terrains</span><input id="cfgCourts" type="number" min="1" max="12" step="1" oninput="refreshFormat_v2059()" /></label>
-            <label><span>Nombre d'équipes inscrites</span><input id="cfgTeams" type="number" min="8" max="40" step="1" oninput="refreshFormat_v2059()" /></label>
+            <label><span>Nombre d'équipes prévu</span><input id="cfgTeams" type="number" min="8" max="40" step="1" oninput="refreshFormat_v2059()" /></label>
             <label><span>Nombre de poules (vide = auto)</span><input id="cfgPoolCount" type="number" min="1" max="12" step="1" placeholder="Auto" oninput="refreshFormat_v2059()" /></label>
             <label><span>Tableau principal (vide = auto)</span><input id="cfgMainCount" type="number" min="2" max="38" step="1" placeholder="Auto" oninput="refreshFormat_v2059()" /></label>
             <label><span>Consolante</span><span class="brassage-checkbox-line"><input id="cfgConsolante" type="checkbox" checked onchange="refreshFormat_v2059()" /> Activer la consolante</span></label>
@@ -285,6 +285,7 @@
             </div>
           </div>
           <div class="admin-actions-grid">
+            <button onclick="generateBrassage1_v2063()">Générer / recommencer le Brassage 1</button>
             <button onclick="generateBrassage2()">Brassage 2</button>
             <button onclick="generateBrackets()">Tableaux</button>
             <button onclick="assignRefsAndCodes()">Arbitres + codes</button>
@@ -302,11 +303,16 @@
             <button onclick="fillRandomMissingResults('Brassage 1')">Remplir B1</button>
             <button onclick="fillRandomMissingResults('Brassage 2')">Remplir B2</button>
             <button onclick="fillRandomMissingResults('all')">Tout remplir</button>
-            <button class="danger" onclick="resetScores()">Reset complet tournoi</button>
+            
           </div>
         </article>
       </div>
 
+      <article class="admin-card admin-card-wide">
+        <div class="admin-card-head"><div><p class="eyebrow dark">Réinitialisation</p><h3>Repartir de zéro</h3></div></div>
+        <p class="small">Supprime définitivement les inscriptions, les matchs, les scores et les codes arbitres. Conserve seulement les paramètres du tournoi. Aucun planning n’est recréé.</p>
+        <button class="danger" onclick="resetScores()">Reset complet tournoi</button>
+      </article>
       <article class="admin-card admin-card-wide">
         <div class="admin-card-head">
           <div>
@@ -315,7 +321,7 @@
           </div>
           <div class="import-actions"><button type="button" id="teamImportOpen">Importer HelloAsso / Excel</button><button onclick="saveTeams()">Sauvegarder noms et niveaux</button></div>
         </div>
-        <p class="small">Tu peux modifier ici les noms et niveaux des équipes. Les changements seront pris en compte au prochain reset / génération du Brassage 1.</p>
+        <p class="small">Importe ou renseigne les noms et niveaux, puis sauvegarde les inscriptions. Lance ensuite « Générer le Brassage 1 » pour créer les matchs.</p>
         <div id="teamsAdmin" class="admin-list-panel"></div>
       </article>
 
@@ -397,7 +403,7 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_62"></script>
-  <script src="team-import.js?v=20_62"></script>
+  <script src="script.js?v=20_63"></script>
+  <script src="team-import.js?v=20_63"></script>
 </body>
 </html>
