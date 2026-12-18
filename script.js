@@ -26,16 +26,34 @@ window.getMatchStartedAt = getMatchStartedAt;
 /* v17.3g scoreboard polish */
 
 function minutesFromHHMM(value) {
-  const m = String(value || '').match(/^(\d{1,2}):(\d{2})/);
-  if (!m) return null;
+  // Les heures étendues (24:30, 25:10…) restent valides pour les calculs internes.
+  const m = String(value ?? '').trim().match(/^(\d{1,3}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/);
+  if (!m || Number(m[2]) > 59) return null;
   return Number(m[1]) * 60 + Number(m[2]);
+}
+function formatClockLabel_v2065(value) {
+  const minutes=minutesFromHHMM(value);
+  return minutes===null?String(value||''):timeFromMinutesOfDay(minutes);
+}
+// Pas de date de tournoi en base : comme auparavant, une nuit commencée le
+// soir se poursuit sur la journée interne suivante. On tient aussi compte
+// des créneaux enregistrés au-delà de 24:00.
+function nightTimelineMinutes_v2065(minutes, planned=null) {
+  if(minutes===null||minutes>=1440)return minutes;
+  const start=minutesFromHHMM(settings?.start_time);
+  if(start===null||minutes>=start)return minutes;
+  const latest=Math.max(0,Number(planned)||0,...(matches||[]).map(m=>minutesFromHHMM(m?.scheduled_time)||0));
+  const crosses=latest>=1440;
+  if(start<18*60&&!crosses)return minutes;
+  const cutoff=Math.min(start,Math.max(6*60,crosses?(latest%1440)+120:0));
+  return minutes<cutoff?minutes+1440:minutes;
 }
 
 
 function formatTime(value) {
   if (!value) return '';
   const text = String(value);
-  if (/^\d{1,2}:\d{2}$/.test(text)) return text;
+  if (minutesFromHHMM(text)!==null) return formatClockLabel_v2065(text);
   const d = new Date(value);
   if (isNaN(d.getTime())) return text;
   return d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -78,11 +96,10 @@ function getPauseCountdownLabel() {
 
 function isMatchLate(m) {
   if (!m || m.status === 'done' || m.status === 'live') return false;
-  const scheduled = (typeof computedScheduledTime === 'function' ? computedScheduledTime(m) : '') || m.scheduled_time || '';
-  const scheduledMin = minutesFromHHMM(scheduled);
+  const scheduledMin = scheduledTimelineMinutes_v2065(m);
   if (scheduledMin === null) return false;
   const now = new Date();
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const nowMin = nightTimelineMinutes_v2065(now.getHours()*60+now.getMinutes(),scheduledMin);
   return nowMin > scheduledMin;
 }
 
@@ -122,7 +139,7 @@ function resumeMatchesForDisplay() {
     .filter(isStartedForResume)
     .sort(function(a,b) {
       return Number(a.court || 0) - Number(b.court || 0) ||
-        (computedScheduledTime(a) || '').localeCompare(computedScheduledTime(b) || '') ||
+        matchSortTimeMinutes(a)-matchSortTimeMinutes(b) ||
         (a.match_order || 0) - (b.match_order || 0) ||
         (a.id || 0) - (b.id || 0);
     });
@@ -293,7 +310,7 @@ function currentPhaseName() {
   if (live) return live.phase || 'Phase en cours';
   const next = matches
     .filter(function(m) { return m.status !== 'done' && m.team_a && m.team_b; })
-    .sort(function(a,b) { return (computedScheduledTime(a) || '').localeCompare(computedScheduledTime(b) || '') || Number(a.court || 0) - Number(b.court || 0); })[0];
+    .sort(function(a,b) { return matchSortTimeMinutes(a)-matchSortTimeMinutes(b) || Number(a.court || 0) - Number(b.court || 0); })[0];
   return next ? (next.phase || 'Phase en cours') : 'Tournoi terminé';
 }
 
@@ -313,18 +330,15 @@ function timeFromMinutesOfDay(total) {
 
 function nowMinutesOfDay() {
   const d = new Date();
-  return d.getHours() * 60 + d.getMinutes();
+  return nightTimelineMinutes_v2065(d.getHours()*60+d.getMinutes());
 }
 
 function plannedPhaseEndMinutes(phase) {
   if (!phase || phase === 'Tournoi terminé') return null;
   const list = phaseMatches(phase);
   if (!list.length) return null;
-  const last = list.slice().sort(function(a,b) {
-    return (computedScheduledTime(b) || '').localeCompare(computedScheduledTime(a) || '') || Number(b.id || 0) - Number(a.id || 0);
-  })[0];
-  const start = computedScheduledTime(last) || (settings && settings.start_time) || '09:30';
-  const startMin = minutesOfDayFromTime(start);
+  const scheduled=list.map(scheduledTimelineMinutes_v2065).filter(n=>n!==null);
+  const startMin=scheduled.length?Math.max(...scheduled):minutesFromHHMM(settings?.start_time||'09:30');
   if (startMin == null) return null;
   return startMin + phaseDuration_v2056(phase) + getTournamentPauseMinutes();
 }
@@ -403,7 +417,7 @@ function renderDashboard() {
   for (let c = 1; c <= maxCourts; c++) {
     const live = active.find(function(m) { return Number(m.court) === c; });
     const next = pending.filter(function(m) { return Number(m.court) === c; })
-      .sort(function(a,b) { return (computedScheduledTime(a) || '').localeCompare(computedScheduledTime(b) || '') || Number(a.id || 0) - Number(b.id || 0); })[0];
+      .sort(function(a,b) { return matchSortTimeMinutes(a)-matchSortTimeMinutes(b) || Number(a.id || 0) - Number(b.id || 0); })[0];
     html += '<div class="court-status-card ' + (live ? 'is-live' : 'is-free') + '">' +
       '<div class="court-status-title">Terrain ' + c + '</div>' +
       '<div class="court-status-badge">' + (live ? 'EN COURS' : 'LIBRE') + '</div>' +
@@ -412,7 +426,7 @@ function renderDashboard() {
   }
   courts.innerHTML = html;
 
-  const nextCall = pending.slice().sort(function(a,b) { return (computedScheduledTime(a) || '').localeCompare(computedScheduledTime(b) || '') || Number(a.court || 0) - Number(b.court || 0); })[0];
+  const nextCall = pending.slice().sort(function(a,b) { return matchSortTimeMinutes(a)-matchSortTimeMinutes(b) || Number(a.court || 0) - Number(b.court || 0); })[0];
   if (nextCall) {
     callout.classList.remove('hidden');
     callout.innerHTML = '📢 <b>À appeler :</b> ' + nextCall.team_a + ' vs ' + nextCall.team_b + ' — Terrain ' + (nextCall.court || '?') + (nextCall.referee_team ? ' · Arbitre : ' + nextCall.referee_team : '');
@@ -439,7 +453,7 @@ function currentPhaseInfo() {
     .sort((a,b) => Number(a.court || 0) - Number(b.court || 0) || (a.id || 0) - (b.id || 0))[0];
   const next = matches
     .filter(m => m.status !== 'done' && m.team_a && m.team_b)
-    .sort((a,b) => (computedScheduledTime(a) || '').localeCompare(computedScheduledTime(b) || '') || Number(a.court || 0) - Number(b.court || 0) || (a.id || 0) - (b.id || 0))[0];
+    .sort((a,b) => matchSortTimeMinutes(a)-matchSortTimeMinutes(b) || Number(a.court || 0) - Number(b.court || 0) || (a.id || 0) - (b.id || 0))[0];
   const m = active || next;
   if (!m) return null;
   const start = matchStartLabel(m);
@@ -466,7 +480,7 @@ function getMatchStartedValue(m) {
 
 function timeFromIsoOrTime(value) {
   if (!value) return '';
-  if (/^\d{2}:\d{2}$/.test(String(value))) return String(value);
+  if (minutesFromHHMM(value)!==null) return formatClockLabel_v2065(value);
   const d = new Date(value);
   if (isNaN(d.getTime())) return '';
   return d.toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' });
@@ -490,7 +504,7 @@ function phaseStartTime(phase) {
   return settings && settings.start_time ? settings.start_time : '09:30';
 }
 
-function computedScheduledTime(m) {
+function computedScheduleRaw_v2065(m) {
   // Pour les phases de brassage, l'affichage planning doit respecter la config actuelle :
   // durée match + pause entre matchs. Cela évite les anciens horaires restés en base à 12 min.
   if (!settings || !(m.phase === 'Brassage 1' || m.phase === 'Brassage 2') || !m.court) {
@@ -502,6 +516,19 @@ function computedScheduledTime(m) {
   const idx = sameCourt.findIndex(x => x.id === m.id);
   if (idx < 0) return m.scheduled_time || '';
   return addMinutes(phaseStartTime(m.phase), idx * slotStepMinutes(m.phase));
+}
+// L’affichage seul repasse à 00:00 ; ni la génération en base, ni les tris
+// ne perdent les minutes écoulées au-delà de minuit.
+function computedScheduledTime(m) {
+  return formatClockLabel_v2065(computedScheduleRaw_v2065(m));
+}
+function scheduledTimelineMinutes_v2065(m) {
+  if(!m)return null;
+  const raw=minutesFromHHMM(computedScheduleRaw_v2065(m));
+  if(raw===null)return null;
+  // Les brassages calculés sont déjà sur la chronologie du tournoi.
+  if(settings&&(m.phase==='Brassage 1'||m.phase==='Brassage 2')&&m.court&&matches.some(x=>x.id===m.id&&x.phase===m.phase&&Number(x.court)===Number(m.court)))return raw;
+  return nightTimelineMinutes_v2065(raw);
 }
 
 function scoreText(m) {
@@ -568,9 +595,7 @@ function statusText(m) {
 }
 
 function matchSortTimeMinutes(m) {
-  const label = computedScheduledTime(m) || m.scheduled_time || '';
-  const minutes = minutesFromHHMM(label);
-  return minutes === null ? 99999 : minutes;
+  return scheduledTimelineMinutes_v2065(m) ?? 99999;
 }
 
 function renderHistory() {
@@ -622,7 +647,7 @@ function renderPlanning() {
   let list = [...matches];
   if (court) list = list.filter(m => String(m.court) === court);
   if (phase) list = list.filter(m => m.phase === phase);
-  list.sort((a,b) => computedScheduledTime(a).localeCompare(computedScheduledTime(b)) || Number(a.court)-Number(b.court) || (a.id||0)-(b.id||0));
+  list.sort((a,b) => (matchSortTimeMinutes(a)-matchSortTimeMinutes(b)) || Number(a.court)-Number(b.court) || (a.id||0)-(b.id||0));
   div.innerHTML = `<table>
     <tr><th>Heure</th><th>Terrain</th><th>Phase</th><th>Poule</th><th>Match</th><th>Arbitre</th><th>Score</th><th>Statut</th></tr>
     ${list.map(m => `<tr>
@@ -787,7 +812,7 @@ function nextPlayableMatches(limit = 6) {
     .filter(isPlayableMatch)
     .sort((a,b) =>
       Number(a.court || 0) - Number(b.court || 0) ||
-      (computedScheduledTime(a) || '').localeCompare(computedScheduledTime(b) || '') ||
+      matchSortTimeMinutes(a)-matchSortTimeMinutes(b) ||
       (a.match_order || 0) - (b.match_order || 0) ||
       (a.id || 0) - (b.id || 0)
     );
@@ -2214,7 +2239,7 @@ function renderPublicView() {
     .filter(function(m) { return m.team_a && m.team_b && String(m.team_a).indexOf('À définir') === -1 && String(m.team_b).indexOf('À définir') === -1 && m.status !== 'done'; })
     .sort(function(a, b) {
       return Number(a.court || 999) - Number(b.court || 999) ||
-        (computedScheduledTime(a) || '').localeCompare(computedScheduledTime(b) || '') ||
+        matchSortTimeMinutes(a)-matchSortTimeMinutes(b) ||
         (a.id || 0) - (b.id || 0);
     });
 
@@ -2739,7 +2764,7 @@ function maybeWarnChronoEnded(m) {
 function comparePlayableMatches_v2064(a,b) {
   const pa=isBracketMatch(a)?3:phasePlayOrderValue(a), pb=isBracketMatch(b)?3:phasePlayOrderValue(b);
   return pa-pb ||
-    (pa===3?roundRank_v2026(a)-roundRank_v2026(b):String(computedScheduledTime(a)||'').localeCompare(String(computedScheduledTime(b)||''))) ||
+    (pa===3?roundRank_v2026(a)-roundRank_v2026(b):matchSortTimeMinutes(a)-matchSortTimeMinutes(b)) ||
     Number(a.match_order||0)-Number(b.match_order||0) ||
     Number(a.court||0)-Number(b.court||0) ||
     Number(a.id||0)-Number(b.id||0);
@@ -3200,7 +3225,7 @@ function phasePlayOrderValue(m) {
 
 function tournamentPlaySort(a, b) {
   return phasePlayOrderValue(a) - phasePlayOrderValue(b) ||
-    (computedScheduledTime(a) || '').localeCompare(computedScheduledTime(b) || '') ||
+    matchSortTimeMinutes(a)-matchSortTimeMinutes(b) ||
     Number(a.court || 0) - Number(b.court || 0) ||
     (a.match_order || 0) - (b.match_order || 0) ||
     Number(a.id || 0) - Number(b.id || 0);
@@ -3712,7 +3737,7 @@ currentPhaseName = function() {
 
   const pending = (matches || [])
     .filter(m => m.status !== 'done' && m.team_a && m.team_b)
-    .sort(tournamentPlaySort || function(a,b) { return (computedScheduledTime(a) || '').localeCompare(computedScheduledTime(b) || ''); });
+    .sort(tournamentPlaySort || function(a,b) { return matchSortTimeMinutes(a)-matchSortTimeMinutes(b); });
   if (pending.length) return pending[0].phase || 'Phase en cours';
 
   // Cas important après le bouton de test : B1 est terminé mais B2 n'existe pas encore.
@@ -4158,7 +4183,7 @@ function tournamentPlaySort_v1912(a, b) {
       Number(a.court || 0) - Number(b.court || 0) ||
       Number(a.id || 0) - Number(b.id || 0);
   }
-  return (computedScheduledTime(a) || '').localeCompare(computedScheduledTime(b) || '') ||
+  return matchSortTimeMinutes(a)-matchSortTimeMinutes(b) ||
     Number(a.court || 0) - Number(b.court || 0) ||
     Number(a.match_order || 0) - Number(b.match_order || 0) ||
     Number(a.id || 0) - Number(b.id || 0);
@@ -4249,7 +4274,7 @@ function tournamentPlaySort_v1913(a, b) {
       Number(a.court || 0) - Number(b.court || 0) ||
       Number(a.id || 0) - Number(b.id || 0);
   }
-  return (computedScheduledTime(a) || '').localeCompare(computedScheduledTime(b) || '') ||
+  return matchSortTimeMinutes(a)-matchSortTimeMinutes(b) ||
     Number(a.court || 0) - Number(b.court || 0) ||
     Number(a.match_order || 0) - Number(b.match_order || 0) ||
     Number(a.id || 0) - Number(b.id || 0);
@@ -4292,7 +4317,7 @@ function tournamentPlaySort_v1914(a, b) {
   const pb = phasePlayOrderValue(b);
   if (pa !== pb) return pa - pb;
 
-  return (computedScheduledTime(a) || '').localeCompare(computedScheduledTime(b) || '') ||
+  return matchSortTimeMinutes(a)-matchSortTimeMinutes(b) ||
     Number(a.court || 0) - Number(b.court || 0) ||
     Number(a.match_order || 0) - Number(b.match_order || 0) ||
     Number(a.id || 0) - Number(b.id || 0);
@@ -5512,7 +5537,7 @@ function renderPlanning() {
   const courtEl=document.getElementById('courtFilter'); const court=courtEl?courtEl.value:'';
   const phaseEl=document.getElementById('phaseFilter'); const phase=phaseEl?phaseEl.value:'';
   let list=[...matches]; if(court) list=list.filter(m=>String(m.court)===court); if(phase) list=list.filter(m=>m.phase===phase);
-  list.sort((a,b)=>computedScheduledTime(a).localeCompare(computedScheduledTime(b)) || Number(a.court)-Number(b.court) || (a.id||0)-(b.id||0));
+  list.sort((a,b)=>(matchSortTimeMinutes(a)-matchSortTimeMinutes(b)) || Number(a.court)-Number(b.court) || (a.id||0)-(b.id||0));
   div.innerHTML=`<table><tr><th>Heure</th><th>Terrain</th><th>Phase</th><th>Poule</th><th>Match</th><th>Arbitre</th><th>Score</th><th>Statut</th></tr>${list.map(m=>`<tr><td>${computedScheduledTime(m)}</td><td>T${m.court}</td><td>${m.phase}</td><td>${m.pool||'-'}</td><td>#${m.id} ${teamHistoryLink_v2029(m.team_a)} vs ${teamHistoryLink_v2029(m.team_b)}</td><td>${m.referee_team?teamHistoryLink_v2029(m.referee_team, true):'-'}</td><td>${scoreText(m)}</td><td>${statusText(m)}</td></tr>`).join('')}</table>`;
 }
 console.log(BUILD_V20);
@@ -5585,7 +5610,7 @@ function renderPublicView() {
     .filter(function(m) { return m.team_a && m.team_b && String(m.team_a).indexOf('À définir') === -1 && String(m.team_b).indexOf('À définir') === -1 && m.status !== 'done'; })
     .sort(function(a, b) {
       return Number(a.court || 999) - Number(b.court || 999) ||
-        (computedScheduledTime(a) || '').localeCompare(computedScheduledTime(b) || '') ||
+        matchSortTimeMinutes(a)-matchSortTimeMinutes(b) ||
         (a.id || 0) - (b.id || 0);
     });
 
@@ -6812,7 +6837,7 @@ function teamHistoryRefereeLabel_v2031(m) {
   return m.referee_team ? escapeHtml(m.referee_team) : (isBracketMatch(m) ? 'Arbitrage libre' : 'À définir');
 }
 function teamHistoryMeta_v2031(m, includePhase = false) {
-  return [includePhase ? (m.phase || m.bracket || '') : '', m.round || (m.pool ? `Poule ${m.pool}` : ''), m.court ? `Terrain ${m.court}` : '', computedScheduledTime(m) || m.scheduled_time || ''].filter(Boolean).join(' · ');
+  return [includePhase ? (m.phase || m.bracket || '') : '', m.round || (m.pool ? `Poule ${m.pool}` : ''), m.court ? `Terrain ${m.court}` : '', computedScheduledTime(m) || ''].filter(Boolean).join(' · ');
 }
 function teamHistoryRefereeSection_v2031(name) {
   const assigned = teamHistoryRows_v2029(name, true);
@@ -6969,20 +6994,10 @@ function favoriteUpcomingRows_v2041() {
   return [...pools, ...finals].filter(m => m && m.phase !== 'Archive' && !isDoneMatch(m) && m.team_a && m.team_b && m.team_a !== 'À définir' && m.team_b !== 'À définir');
 }
 function favoriteUpcomingTime_v2041(m) {
-  const label = computedScheduledTime(m) || m.scheduled_time || '';
-  const match = String(label).match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
-  if (!match || Number(match[2]) > 59 || Number(match[1]) > 47) return null;
-  let minutes = Number(match[1]) * 60 + Number(match[2]);
-  const start = minutesFromHHMM(settings?.start_time);
-  // Les tournois nocturnes peuvent passer minuit ; conserver l’ordre après minuit.
-  if (start != null && start >= 18 * 60 && minutes < 6 * 60) minutes += 1440;
-  return minutes;
+  return scheduledTimelineMinutes_v2065(m);
 }
 function favoriteUpcomingNow_v2041(now, planned) {
-  let minutes = now.getHours() * 60 + now.getMinutes();
-  const start = minutesFromHHMM(settings?.start_time);
-  if (start != null && start >= 18 * 60 && minutes < 6 * 60 && planned >= 18 * 60) minutes += 1440;
-  return minutes;
+  return nightTimelineMinutes_v2065(now.getHours()*60+now.getMinutes(),planned);
 }
 function favoriteUpcomingPick_v2041(name, asReferee) {
   return teamHistoryRows_v2029(name, asReferee).filter(m => !isDoneMatch(m) && m.team_a && m.team_b && m.team_a !== 'À définir' && m.team_b !== 'À définir')
