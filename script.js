@@ -2735,18 +2735,22 @@ function maybeWarnChronoEnded(m) {
   }
 }
 
+// V20.64 : même ordre que la liste Saisie match, sans dépendances absentes.
+function comparePlayableMatches_v2064(a,b) {
+  const pa=isBracketMatch(a)?3:phasePlayOrderValue(a), pb=isBracketMatch(b)?3:phasePlayOrderValue(b);
+  return pa-pb ||
+    (pa===3?roundRank_v2026(a)-roundRank_v2026(b):String(computedScheduledTime(a)||'').localeCompare(String(computedScheduledTime(b)||''))) ||
+    Number(a.match_order||0)-Number(b.match_order||0) ||
+    Number(a.court||0)-Number(b.court||0) ||
+    Number(a.id||0)-Number(b.id||0);
+}
 function nextPendingMatchOnCourt(court) {
-  const c = normalizeCourt ? normalizeCourt(court) : String(court || '');
-  const list = matches.filter(function(x) {
-    const xc = normalizeCourt ? normalizeCourt(x.court) : String(x.court || '');
-    return xc === c && !isDoneMatch(x) && !isLiveMatchStatus(x);
-  });
-  list.sort(function(a, b) {
-    const ta = scheduledSortValue ? scheduledSortValue(a) : (Number(a.match_order || a.order || a.id) || 0);
-    const tb = scheduledSortValue ? scheduledSortValue(b) : (Number(b.match_order || b.order || b.id) || 0);
-    return ta - tb;
-  });
-  return list[0] || null;
+  const c=Number(court);
+  if(!Number.isSafeInteger(c)||c<=0)return null;
+  const rows=(matches||[]).filter(m=>m&&!isArchivedMatch_v173y(m)&&Number(m.court)===c);
+  if(rows.some(isLiveMatchStatus))return null;
+  return rows.filter(m=>m.status==='pending'&&isPlayableMatch(m)&&m.team_a!=='À définir'&&m.team_b!=='À définir')
+    .sort(comparePlayableMatches_v2064)[0]||null;
 }
 
 function proposeNextMatchAfterFinish(finishedMatch) {
@@ -2873,6 +2877,9 @@ proposeNextMatchAfterFinish = function(finishedMatch) {
     (next.team_a || 'À définir') + ' vs ' + (next.team_b || 'À définir') + '\n' +
     'Arbitre attendu : ' + ref;
   setTimeout(function() {
+    // Une autre session peut avoir lancé ce terrain pendant le délai.
+    const current=nextPendingMatchOnCourt(finishedMatch&&finishedMatch.court);
+    if(!current||String(current.id)!==String(next.id))return;
     if (confirm(msg)) launchMatch(next.id);
   }, 350);
 };
@@ -7670,9 +7677,17 @@ window.CSM_BUILD = 'v20.49-restauration-tournoi';
     assertOwner(m);const invalid=finalError(m,a,b);if(invalid)throw new Error(invalid);
     const result=await client.rpc('csm_finish_match_v2050',{p_id:m.id,p_session:m.ref_session_id,p_old_a:num(m,'a'),p_old_b:num(m,'b'),p_a:a,p_b:b});
     if(result.error||result.data?.finished!==true)throw new Error(result.error?.message||'Validation non confirmée.');
-    clearRuntime(m);saveLocalCompletedTime(m.id,result.data.completed_at);await loadData();
+    clearRuntime(m);saveLocalCompletedTime(m.id,result.data.completed_at);return await loadData();
   }
-  finishMatch=async function(id){return guarded(id,async()=>{const m=await fresh(id);assertOwner(m);const a=num(m,'a'),b=num(m,'b'),invalid=finalError(m,a,b);if(invalid)throw new Error(invalid);if(!confirm(`Confirmer le score ?\n${m.team_a} ${a} – ${b} ${m.team_b}`))return;await finish(m,a,b);proposeNextMatchAfterFinish(m);});};
+  finishMatch=async function(id){return guarded(id,async()=>{
+    const m=await fresh(id);assertOwner(m);const a=num(m,'a'),b=num(m,'b'),invalid=finalError(m,a,b);if(invalid)throw new Error(invalid);
+    if(!confirm(`Confirmer le score ?\n${m.team_a} ${a} – ${b} ${m.team_b}`))return;
+    const refreshed=await finish(m,a,b);
+    // Le score est déjà validé côté serveur : une erreur d'affichage du match
+    // suivant ne doit jamais être confondue avec un échec d'enregistrement.
+    if(refreshed)try{proposeNextMatchAfterFinish(m);}catch(e){console.warn('Score validé, proposition du match suivant indisponible',e);alert('Score enregistré. Sélectionne le prochain match dans Saisie match.');}
+    else alert('Score enregistré. Actualisation indisponible : recharge la page avant de lancer un autre match.');
+  });};
   // Reprise : aucun effacement du score ni du chronomètre. L'ancien jeton ne peut plus écrire.
   async function take(m){const wasLocal=sessionMatches(m);const t=token();const updated=await cas(m,{ref_session_id:t});clearRuntime(m);if(!wasLocal)try{saveServiceHistory(m.id,[]);}catch(_){};save(updated,t,'',true);activeScoreMatchId=m.id;if(updated.started_at)saveLocalStartedTime(m.id,updated.started_at);return updated;}
   const dialog=document.getElementById('adminLiveDialog');
@@ -7938,7 +7953,7 @@ bracketRowsFromRanking=function(ranking){
 // Never show six matches on the same court instead of one per free court.
 nextPlayableMatches=function(limit=6){
   const candidates=(matches||[]).filter(m=>isPlayableMatch(m)&&!isArchivedMatch_v173y(m)&&m.team_a!=='À définir'&&m.team_b!=='À définir');
-  candidates.sort((a,b)=>{const pa=isBracketMatch(a)?3:phasePlayOrderValue(a),pb=isBracketMatch(b)?3:phasePlayOrderValue(b);return pa-pb||(pa===3?roundRank_v2026(a)-roundRank_v2026(b):String(computedScheduledTime(a)||'').localeCompare(String(computedScheduledTime(b)||'')))||Number(a.match_order||0)-Number(b.match_order||0)||Number(a.court||0)-Number(b.court||0)||Number(a.id||0)-Number(b.id||0);});
+  candidates.sort(comparePlayableMatches_v2064);
   const selected=[],seen=new Set();for(const m of candidates){if(!seen.has(m.court)){seen.add(m.court);selected.push(m);}}
   return selected.slice(0,limit);
 };
