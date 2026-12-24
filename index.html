@@ -12,6 +12,13 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="stylesheet" href="style.css?v=20_65">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
+<style>
+.csm-home-return{position:relative;z-index:2;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex-shrink:0;min-height:36px;padding:7px 12px;border:1px solid #ffffff80;border-radius:10px;background:#063a82dd;color:#fff!important;text-decoration:none!important;font:700 13px/1.2 system-ui,sans-serif;white-space:nowrap}
+.csm-home-return:hover{background:#092b65}
+.csm-home-return:focus-visible{outline:2px solid #fff;outline-offset:3px}
+@media(max-width:768px){.csm-home-return{min-height:34px;padding:6px 9px;font-size:12px}}
+@media print{.csm-home-return{display:none!important}}
+</style>
 </head>
 <body>
   <div id="appError" class="app-error" style="display:none"></div>
@@ -24,6 +31,7 @@
         <p class="small" id="subtitle">Chargement...</p>
       </div>
     </div>
+    <a class="csm-home-return" href="https://app.csmvolleyball91.fr/" aria-label="Retour à l’accueil CSM Volley">← CSM Volley</a>
     <a id="liveCsmLink" class="live-pill" href="#publicView" onclick="event.preventDefault(); show('publicView');" title="Ouvrir l’écran public" aria-label="LIVE CSM – Écran public">LIVE CSM <span aria-hidden="true">↗</span></a>
     <div id="favoriteTeamBar" class="favorite-team-bar">
       <label for="favoriteTeamSelect">Mon équipe favorite</label>
