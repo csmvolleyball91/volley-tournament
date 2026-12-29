@@ -259,11 +259,10 @@ function ensureVisibleSection() {
   if (loader) loader.style.display = 'none';
   syncHistoryAccess_v2032();
   if (!currentSection || currentSection === 'teams' || (currentSection === 'history' && !adminUnlocked)) {
-    currentSection = 'planning';
+    currentSection = 'homeDashboard';
     document.querySelectorAll('.section').forEach(section => section.classList.add('hidden'));
-    document.getElementById('planning')?.classList.remove('hidden');
     document.getElementById('homeDashboard')?.classList.remove('hidden');
-    setActiveNavButton_v1919('planning');
+    setActiveNavButton_v1919('homeDashboard');
   }
 }
 
@@ -277,8 +276,6 @@ function show(id) {
   if (!target || !target.classList.contains('section')) return;
   document.querySelectorAll('.section').forEach(s => s.classList.add('hidden'));
   target.classList.remove('hidden');
-  const dash = document.getElementById('homeDashboard');
-  if (dash && id === 'planning') dash.classList.remove('hidden');
   currentSection = id;
   syncHistoryAccess_v2032();
   renderAll();
@@ -4547,12 +4544,20 @@ function setActiveNavButton_v1919(id) {
   try {
     document.querySelectorAll('.nav-grid button').forEach(function(btn) {
       btn.classList.remove('nav-active');
+      btn.removeAttribute('aria-current');
       const onclick = btn.getAttribute('onclick') || '';
       if (onclick.indexOf("show('" + id + "')") >= 0 || onclick.indexOf('show("' + id + '")') >= 0) {
         btn.classList.add('nav-active');
       }
       if (id === 'admin' && onclick.indexOf('requestAdminAccess') >= 0) btn.classList.add('nav-active');
+      if (btn.classList.contains('nav-active')) btn.setAttribute('aria-current', 'page');
     });
+    const dashboardNav = document.getElementById('dashboardNav');
+    if (dashboardNav) {
+      dashboardNav.classList.toggle('nav-active', id === 'homeDashboard');
+      if (id === 'homeDashboard') dashboardNav.setAttribute('aria-current', 'page');
+      else dashboardNav.removeAttribute('aria-current');
+    }
     const liveLink = document.getElementById('liveCsmLink');
     if (liveLink) {
       liveLink.classList.toggle('nav-active', id === 'publicView');
@@ -4565,7 +4570,7 @@ function setActiveNavButton_v1919(id) {
 const show_base_v1919 = show;
 show = function(id) {
   show_base_v1919(id);
-  setActiveNavButton_v1919(currentSection || 'planning');
+  setActiveNavButton_v1919(currentSection || 'homeDashboard');
 };
 
 const requestAdminAccess_base_v1919 = requestAdminAccess;
@@ -4874,7 +4879,7 @@ renderMatchScoreboard = function(m) {
   return html;
 };
 
-setTimeout(function(){ setActiveNavButton_v1919(currentSection || 'planning'); }, 500);
+setTimeout(function(){ setActiveNavButton_v1919(currentSection || 'homeDashboard'); }, 500);
 
 /* v19.20 - verrouillage serveur réel + build marker */
 const BUILD_VERSION_V1920 = 'v19.20-lock-server';
@@ -8042,3 +8047,6 @@ async function changeAbsence_v2060(id){
   }catch(e){msg(e.message);alert(e.message);}finally{absenceBusy_v2060=false;renderAdmin();}
 }
 window.CSM_BUILD='v20.60-absences';
+
+// V20.66 — accès direct aux rubriques, vue d’ensemble distincte.
+window.CSM_BUILD='v20.66-navigation-directe';

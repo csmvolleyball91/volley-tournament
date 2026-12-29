@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#0b3b82">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <link rel="stylesheet" href="style.css?v=20_65">
+  <link rel="stylesheet" href="style.css?v=20_66">
 <!-- build v17.3m2 getMatchStartedAt safety fix -->
 <style>
 .csm-home-return{position:relative;z-index:2;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex-shrink:0;min-height:36px;padding:7px 12px;border:1px solid #ffffff80;border-radius:10px;background:#063a82dd;color:#fff!important;text-decoration:none!important;font:700 13px/1.2 system-ui,sans-serif;white-space:nowrap}
@@ -32,6 +32,7 @@
       </div>
     </div>
     <a class="csm-home-return" href="https://app.csmvolleyball91.fr/" aria-label="Retour à l’accueil CSM Volley">← CSM Volley</a>
+    <button type="button" id="dashboardNav" class="dashboard-nav" onclick="show('homeDashboard')">Vue d’ensemble</button>
     <a id="liveCsmLink" class="live-pill" href="#publicView" onclick="event.preventDefault(); show('publicView');" title="Ouvrir l’écran public" aria-label="LIVE CSM – Écran public">LIVE CSM <span aria-hidden="true">↗</span></a>
     <div id="favoriteTeamBar" class="favorite-team-bar">
       <label for="favoriteTeamSelect">Mon équipe favorite</label>
@@ -60,7 +61,7 @@
   </div>
 
 
-  <section id="homeDashboard" class="section dashboard-section">
+  <section id="homeDashboard" class="section dashboard-section hidden">
     <div class="dashboard-grid">
       <div class="dash-card dash-main">
         <p class="eyebrow dark">Tournoi live</p>
@@ -411,7 +412,7 @@
     window.SUPABASE_URL = "https://oqabkmiwpefhitwwzrqk.supabase.co";
     window.SUPABASE_KEY = "sb_publishable_OAwnRz5aJVgL_JbVJSctXg__CuQ1kvN";
   </script>
-  <script src="script.js?v=20_65"></script>
+  <script src="script.js?v=20_66"></script>
   <script src="team-import.js?v=20_65"></script>
 </body>
 </html>

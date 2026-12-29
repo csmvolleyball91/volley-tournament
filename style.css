@@ -3336,3 +3336,11 @@ th,
 .th-public-ref-code { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px; margin:0 0 12px; border:1px solid #e4c04b; border-radius:10px; background:#fff8df; color:#0b2854; }
 .th-public-ref-code span { font-size:14px; font-weight:700; }
 .th-public-ref-code strong { font-size:24px; font-variant-numeric:tabular-nums; letter-spacing:.12em; line-height:1.2; user-select:all; }
+
+/* V20.66 — .dashboard-section sets display:block; hidden must take precedence. */
+#homeDashboard.hidden{display:none!important}
+#dashboardNav{position:relative;z-index:2;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;width:auto;min-height:36px;margin:0;padding:7px 11px;border:1px solid #ffffff80;border-radius:10px;background:#063a82dd;color:#fff;font:700 13px/1.2 system-ui,sans-serif;white-space:nowrap;box-shadow:none}
+#dashboardNav.nav-active{background:#fff;color:#063a82;border-color:var(--club-yellow);box-shadow:0 0 0 2px var(--club-yellow)}
+#dashboardNav:focus-visible{outline:2px solid #fff;outline-offset:3px}
+@media(max-width:768px){#dashboardNav{min-height:36px;font-size:12px;padding:7px 9px}}
+@media print{#dashboardNav{display:none!important}}
