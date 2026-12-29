@@ -251,14 +251,14 @@ function quitAdmin_v2033() {
   const msg = document.getElementById('adminMsg');
   if (msg) msg.innerText = '';
   syncHistoryAccess_v2032();
-  show('planning');
+  show('publicView'); // retour au Live après sortie Admin.
 }
 
 function ensureVisibleSection() {
   const loader = document.getElementById('startupLoading');
   if (loader) loader.style.display = 'none';
   syncHistoryAccess_v2032();
-  if (!currentSection || currentSection === 'teams' || (currentSection === 'history' && !adminUnlocked)) {
+  if (!currentSection || ['teams','planning'].includes(currentSection) || (currentSection === 'history' && !adminUnlocked)) {
     currentSection = 'publicView';
     document.querySelectorAll('.section').forEach(section => section.classList.add('hidden'));
     document.getElementById('publicView')?.classList.remove('hidden');
@@ -268,8 +268,7 @@ function ensureVisibleSection() {
 }
 
 function show(id) {
-  if (id === 'teams') id = 'planning';
-  if (id === 'homeDashboard') id = 'publicView'; // ancien identifiant, pas de vue redondante.
+  if (['teams','planning','homeDashboard'].includes(id)) id = 'publicView'; // anciens identifiants, accès direct au Live.
   if (id === 'history' && !adminUnlocked) {
     syncHistoryAccess_v2032();
     return;
@@ -286,8 +285,6 @@ function show(id) {
 
 function renderAll() {
   renderSubtitle();
-  updateCourtFilter_v2059();
-  renderPlanning();
   renderStandings();
   renderAdmin();
   renderAdminAlwaysVisibleTools();
@@ -8045,5 +8042,5 @@ async function changeAbsence_v2060(id){
 }
 window.CSM_BUILD='v20.60-absences';
 
-// V20.67 — Live unique, accès direct aux autres rubriques.
-window.CSM_BUILD='v20.67-live-unique';
+// V20.68 — retrait de la consultation Planning, moteur tournoi conservé.
+window.CSM_BUILD='v20.68-sans-planning';
