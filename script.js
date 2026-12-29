@@ -259,15 +259,17 @@ function ensureVisibleSection() {
   if (loader) loader.style.display = 'none';
   syncHistoryAccess_v2032();
   if (!currentSection || currentSection === 'teams' || (currentSection === 'history' && !adminUnlocked)) {
-    currentSection = 'homeDashboard';
+    currentSection = 'publicView';
     document.querySelectorAll('.section').forEach(section => section.classList.add('hidden'));
-    document.getElementById('homeDashboard')?.classList.remove('hidden');
-    setActiveNavButton_v1919('homeDashboard');
+    document.getElementById('publicView')?.classList.remove('hidden');
+    setActiveNavButton_v1919('publicView');
+    refreshFavoriteUpcoming_v2041(favoriteUpcomingName_v2041);
   }
 }
 
 function show(id) {
   if (id === 'teams') id = 'planning';
+  if (id === 'homeDashboard') id = 'publicView'; // ancien identifiant, pas de vue redondante.
   if (id === 'history' && !adminUnlocked) {
     syncHistoryAccess_v2032();
     return;
@@ -283,7 +285,6 @@ function show(id) {
 }
 
 function renderAll() {
-  renderDashboard();
   renderSubtitle();
   updateCourtFilter_v2059();
   renderPlanning();
@@ -2364,7 +2365,7 @@ async function adminPausePromptFlow() {
   if (msg) msg.innerText = minutes > 0
     ? ('Pause tournoi appliquée : +' + minutes + ' min' + (savedShared ? ' ✅' : ' ✅ (local)'))
     : ('Pause tournoi annulée' + (savedShared ? ' ✅' : ' ✅ (local)'));
-  renderDashboard();
+  renderPublicView();
   renderSubtitle();
 }
 
@@ -2466,7 +2467,6 @@ async function adminResetPromptFlow() {
 let pauseCountdownIntervalStarted = true;
 setInterval(function() {
   if (getTournamentPauseMinutes && getTournamentPauseMinutes() > 0) {
-    renderDashboard();
     if (currentSection === 'publicView') renderPublicView();
   }
 }, 10000);
@@ -4552,12 +4552,6 @@ function setActiveNavButton_v1919(id) {
       if (id === 'admin' && onclick.indexOf('requestAdminAccess') >= 0) btn.classList.add('nav-active');
       if (btn.classList.contains('nav-active')) btn.setAttribute('aria-current', 'page');
     });
-    const dashboardNav = document.getElementById('dashboardNav');
-    if (dashboardNav) {
-      dashboardNav.classList.toggle('nav-active', id === 'homeDashboard');
-      if (id === 'homeDashboard') dashboardNav.setAttribute('aria-current', 'page');
-      else dashboardNav.removeAttribute('aria-current');
-    }
     const liveLink = document.getElementById('liveCsmLink');
     if (liveLink) {
       liveLink.classList.toggle('nav-active', id === 'publicView');
@@ -4570,7 +4564,7 @@ function setActiveNavButton_v1919(id) {
 const show_base_v1919 = show;
 show = function(id) {
   show_base_v1919(id);
-  setActiveNavButton_v1919(currentSection || 'homeDashboard');
+  setActiveNavButton_v1919(currentSection || 'publicView');
 };
 
 const requestAdminAccess_base_v1919 = requestAdminAccess;
@@ -4879,7 +4873,7 @@ renderMatchScoreboard = function(m) {
   return html;
 };
 
-setTimeout(function(){ setActiveNavButton_v1919(currentSection || 'homeDashboard'); }, 500);
+setTimeout(function(){ setActiveNavButton_v1919(currentSection || 'publicView'); }, 500);
 
 /* v19.20 - verrouillage serveur réel + build marker */
 const BUILD_VERSION_V1920 = 'v19.20-lock-server';
@@ -5606,6 +5600,9 @@ function renderPublicView() {
   const phase = currentPhaseName ? currentPhaseName() : (settings && settings.current_phase ? settings.current_phase : 'Tournoi');
   const phaseEta = estimatedPhaseEnd(phase);
   const phaseEtaLabel = phaseEta ? ('Fin phase estimée : ' + phaseEta) : 'Fin phase estimée : à confirmer';
+  // Deux informations utiles auparavant dans la vue d’ensemble, sans bloc répété.
+  const delay=phaseDelayMinutes(phase),pause=getTournamentPauseMinutes();
+  const phaseMeta=[phase,phaseEtaLabel,...(delay>0?['Retard : +'+delay+' min']:[]),...(pause>0?['Pause tournoi : '+getPauseCountdownLabel()]:[])].join(' · ');
 
   const maxCourts = settings && settings.courts_count ? Number(settings.courts_count) : 6;
   const courts = [];
@@ -5675,7 +5672,7 @@ function renderPublicView() {
 
   div.innerHTML = '<div class="public-tv premium-tv-screen">' +
     '<div class="public-tv-header premium-tv-header">' +
-      '<div class="public-brand-block"><img src="club-logo.png" alt="CSM" class="public-logo"><div><div class="public-tv-title">Tournoi CSM Volleyball 91</div><div class="public-tv-subtitle">' + escapeHtml(phase) + ' · ' + escapeHtml(phaseEtaLabel) + '</div></div></div>' +
+      '<div class="public-brand-block"><img src="club-logo.png" alt="CSM" class="public-logo"><div><div class="public-tv-title">Tournoi CSM Volleyball 91</div><div class="public-tv-subtitle">' + escapeHtml(phaseMeta) + '</div></div></div>' +
       '<div class="public-clock premium-clock">' + escapeHtml(clock) + '</div>' +
     '</div>' +
     callout +
@@ -8048,5 +8045,5 @@ async function changeAbsence_v2060(id){
 }
 window.CSM_BUILD='v20.60-absences';
 
-// V20.66 — accès direct aux rubriques, vue d’ensemble distincte.
-window.CSM_BUILD='v20.66-navigation-directe';
+// V20.67 — Live unique, accès direct aux autres rubriques.
+window.CSM_BUILD='v20.67-live-unique';
